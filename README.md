@@ -8,7 +8,7 @@ A browser racer using Three.js, WebGL 2 and Skapi. The server only serves files 
 
 ## Development
 
-Use Node.js 22 or later. Install with `npm ci`, run `npm test` and rebuild the bundle with `npm run bundle`. Serve dist on localhost or over HTTPS. The artwork, CSS and HTML in dist are source assets, so keep them in place when rebuilding. The application bundles all dependencies and fonts locally. License notices are in dist/licenses.txt.
+Use Node.js 22 or later. Install with `npm ci`, run `npm test` and rebuild the bundle with `npm run bundle`. Serve dist on localhost or over HTTPS. The artwork, CSS and HTML in dist are source assets, so keep them in place when rebuilding. The bundle command writes the game code into the `<script data-bundle>` block of `dist/index.html` and leaves the rest of the page unchanged. The application bundles all dependencies and fonts locally. License notices are in dist/licenses.txt.
 
 ## Play
 
@@ -24,7 +24,7 @@ The course and physics are in src/track.js. The default renderer in src/graphics
 
 ## Hosting
 
-The checked-in `dist/` directory contains the playable build, including the trailer, social preview, HTML and styles. Upload its contents to the root of a static HTTPS host. To preview locally, use `python3 -m http.server 8080 --directory dist` and visit [localhost](http://localhost:8080).
+The checked-in `dist/` directory contains the playable build, including the trailer and social preview. `index.html` holds all of the HTML, CSS and JavaScript; only the fonts, images and trailer are separate files. Upload its contents to the root of a static HTTPS host. To preview locally, use `python3 -m http.server 8080 --directory dist` and visit [localhost](http://localhost:8080).
 
 For a separate deployment, create your own Skapi project, enable account sign-up and anonymous login, and replace the public project ID in `src/main.js` before rebuilding. Update the canonical URL and social metadata in `dist/index.html`. The included client connects to the live Ion Rush service by default. No account credentials, user records or backend exports are needed to run this project.
 

@@ -230,7 +230,7 @@ dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js'
 
 // ---------- Multiplayer: lobby, rooms and race messages over Skapi realtime ----------
-var LOBBY = 'IonGrid2'
+var LOBBY = 'IonGrid3'
 var cleanName = t =>
   String(t || 'Pilot')
     .trim()
@@ -249,6 +249,13 @@ var Multiplayer = class {
       match: null,
       pending: null,
       offset: 0,
+      cids: new Map(),
+      links: new Map(),
+      sentFast: 0,
+      sentSlow: 0,
+      hitCount: 0,
+      hit: null,
+      hits: [],
     })
   }
   get hosting() {
@@ -264,6 +271,7 @@ var Multiplayer = class {
     this.timer = setInterval(() => this.pulse(), 3000)
   }
   async returnLobby() {
+    this.unlink()
     this.group = LOBBY
     this.users.clear()
     this.rooms.clear()
@@ -282,6 +290,7 @@ var Multiplayer = class {
     clearTimeout(this.joinTimeout)
     this.connected = false
     this.match = null
+    this.unlink()
     await this.api.closeRealtime()
   }
   send(e, n = this.group) {
@@ -463,6 +472,15 @@ var Multiplayer = class {
     this.group = 'Ion' + e.room.replaceAll('-', '')
     this.last = null
     this.live = false
+    this.hit = null
+    this.hits = []
+    this.finalSent = false
+    for (let rival of this.match.players) {
+      // The player with the smaller ID calls, so two players never call each other at once
+      if (this.id < rival.id) {
+        this.call(rival.id)
+      }
+    }
     this.onstart(this.match)
     try {
       await this.api.joinRealtime({
@@ -473,19 +491,237 @@ var Multiplayer = class {
       this.onerror('Race connection failed. Return to the lobby and retry.')
     }
   }
-  update(e, n) {
-    if (!this.live || !this.match) {
+  // ----- Race traffic -----
+  // Ships are sent straight from browser to browser over a WebRTC data channel, 30 times a second. Until a
+  // rival's channel is open, or if it closes, the same packets go to them as Skapi messages, 10 times a second.
+  link(id) {
+    if (!this.links.has(id)) {
+      this.links.set(id, { channel: null, offset: 0, rtt: Infinity, pongs: [], pinged: 0, hitSeen: 0 })
+    }
+    return this.links.get(id)
+  }
+  unlink() {
+    for (let link of this.links.values()) {
+      try {
+        link.hangup?.()
+      } catch {}
+    }
+    this.links.clear()
+  }
+  async call(id) {
+    let cid = this.cids.get(id)
+    if (!cid) {
       return
     }
-    let i = {
-      t: 'car',
-      race: this.match.id,
-      data: [n, e.s, e.x, e.y, e.v, e.vx, e.vy, e.boost, e.crash, e.done].map(r => Math.round(r * 1000) / 1000),
+    let link = this.link(id)
+    try {
+      let call = await this.api.connectRTC({ cid, channels: ['gaming'], meta: { race: this.match.id } }, e => this.onChannel(link, id, e))
+      link.hangup = () => call.hangup()
+      await call.connection
+    } catch {
+      // The Skapi messages carry on
     }
-    this.last = i
-    this.send(i)
   }
-  receive({ sender: e, type: n, code: i, message: r }) {
+  answer(rt) {
+    let players = (this.match || this.room)?.players
+    if (rt.meta?.race !== (this.match || this.room)?.id || !players?.some(p => p.id === rt.sender)) {
+      rt.hangup()
+      return
+    }
+    let link = this.link(rt.sender)
+    link.hangup = () => rt.hangup()
+    rt.connectRTC({}, e => this.onChannel(link, rt.sender, e))
+      .then(connection => {
+        if (connection) {
+          link.hangup = () => connection.hangup()
+        }
+      })
+      .catch(() => {})
+  }
+  onChannel(link, id, e) {
+    if (e.type === 'open' && e.label === 'gaming') {
+      link.channel = e.target
+      link.pongs = []
+      link.pinged = 0
+    }
+    if (e.type === 'close' && e.label === 'gaming') {
+      link.channel = null
+      // Messages take another path: measure that one afresh
+      link.pongs = []
+      link.pinged = 0
+    }
+    if (e.type === 'message' && e.label === 'gaming') {
+      try {
+        this.onPacket(id, JSON.parse(e.data), true)
+      } catch {}
+    }
+  }
+  // Seconds since the start on this device's clock
+  raceTime() {
+    return (Date.now() - this.match.at) / 1000
+  }
+  pass(id, packet) {
+    let channel = this.links.get(id)?.channel
+    if (channel?.readyState === 'open') {
+      if (channel.bufferedAmount < 4000) {
+        channel.send(JSON.stringify(packet))
+      }
+    } else if (this.live) {
+      this.send({ t: 'p2p', race: this.match.id, p: packet }, id)
+    }
+  }
+  update(ship, time, input) {
+    if (!this.match) {
+      return
+    }
+    let { match } = this
+    let now = performance.now()
+    let state = {
+      k: 's',
+      d: [
+        time,
+        ship.s,
+        ship.x,
+        ship.y,
+        ship.v,
+        ship.vx,
+        ship.vy,
+        ship.push,
+        ship.boost,
+        ship.crash,
+        ship.done,
+        input.axis,
+        +input.gas,
+        +input.brake,
+        +ship.air,
+        +ship.ghost,
+      ].map(r => Math.round(r * 1000) / 1000),
+    }
+    if (this.hit && now < this.hit.until) {
+      // Repeated in every packet for a moment, since a data channel may lose one
+      state.h = this.hit.data
+    }
+    this.last = { t: 'p2p', race: match.id, p: state }
+    let rivals = match.players.filter(p => p.id !== this.id && !p.left)
+    let open = rivals.filter(p => this.links.get(p.id)?.channel?.readyState === 'open')
+    let rest = rivals.filter(p => !open.includes(p))
+    if (now - this.sentFast >= 31 || ship.done) {
+      this.sentFast = now
+      open.forEach(p => this.pass(p.id, state))
+    }
+    if (this.live && rest.length && now - this.sentSlow >= 100) {
+      this.sentSlow = now
+      // One rival gets it directly, which is faster; several share one group message
+      this.send(this.last, rest.length === 1 ? rest[0].id : this.group)
+    }
+    if (ship.done && this.live && !this.finalSent) {
+      this.finalSent = true
+      this.send(this.last)
+    }
+    for (let rival of rivals) {
+      let link = this.link(rival.id)
+      let wait = open.includes(rival) ? (link.pongs.length < 6 ? 150 : 700) : 1000
+      if (now - link.pinged >= wait) {
+        link.pinged = now
+        this.pass(rival.id, { k: 'p', a: Date.now() })
+      }
+    }
+  }
+  onPacket(id, packet, direct) {
+    let rival = this.match?.players.find(p => p.id === id)
+    if (!rival || !packet) {
+      return
+    }
+    let link = this.link(id)
+    if (packet.k === 'p') {
+      this.pass(id, { k: 'q', a: packet.a, b: this.raceTime() })
+    } else if (packet.k === 'q' && Number.isFinite(packet.a) && Number.isFinite(packet.b)) {
+      // The fastest of the last answers tells best how far apart the two clocks are
+      let rtt = Date.now() - packet.a
+      if (rtt >= 0 && rtt < 3000) {
+        link.pongs = [...link.pongs.slice(-7), { rtt, offset: packet.b - (this.raceTime() - rtt / 2000) }]
+        let best = link.pongs.reduce((a, b) => (b.rtt < a.rtt ? b : a))
+        link.rtt = best.rtt
+        link.offset = best.offset
+      }
+    } else if (packet.k === 's') {
+      this.onState(rival, link, packet)
+    }
+  }
+  onState(rival, link, { d, h }) {
+    if (!Array.isArray(d) || d.length !== 16 || !d.every(Number.isFinite)) {
+      return
+    }
+    let limits = TRACKS[this.match.track]
+    let [t, s, x, y, v, vx, vy, push, boost, crash, done, axis, gas, brake, air, ghost] = d
+    if (
+      t < (rival.sample?.t ?? -10) ||
+      s < 0 ||
+      s > limits.length ||
+      Math.abs(x) > 20 ||
+      Math.abs(y) > limits.maxHeight ||
+      v < 0 ||
+      v > limits.maxSpeed ||
+      Math.abs(push) > 20 ||
+      done < 0 ||
+      (done && done > t + 0.2) ||
+      (done && s < limits.length)
+    ) {
+      return
+    }
+    rival.sample = {
+      t,
+      s,
+      x,
+      y,
+      v,
+      vx,
+      vy,
+      push,
+      boost,
+      crash,
+      done,
+      axis: clamp(axis, -1, 1),
+      gas: !!gas,
+      brake: !!brake,
+      air: !!air,
+      ghost: !!ghost,
+    }
+    rival.seen = Date.now()
+    // [number, whose car, kind, direction, strength]: a collision the rival's page noticed
+    if (Array.isArray(h) && h.length === 5 && h.every(Number.isFinite) && h[0] !== link.hitSeen) {
+      link.hitSeen = h[0]
+      if (this.match.players[h[1]]?.id === this.id) {
+        this.hits.push({ rival: rival.id, kind: h[2], side: Math.sign(h[3]), power: clamp(h[4], 0, 14) })
+      }
+    }
+    if (done && !rival.done) {
+      rival.done = done
+      this.onchange()
+    }
+  }
+  // Tells a rival about a collision this page noticed, so both ships feel it
+  tellHit(id, kind, side, power) {
+    this.hitCount++
+    let who = this.match.players.findIndex(p => p.id === id)
+    this.hit = { until: performance.now() + 400, data: [this.hitCount, who, kind, side, Math.round(power * 100) / 100] }
+    this.sentFast = this.sentSlow = 0
+  }
+  // Whether the connection to this rival is good enough to let the two ships touch
+  fair(id) {
+    let link = this.links.get(id)
+    let rival = this.match?.players.find(p => p.id === id)
+    return !!link && link.rtt < 260 && Date.now() - (rival?.seen || 0) < 350
+  }
+  receive(rt) {
+    let { sender: e, type: n, code: i, message: r } = rt
+    if (n === 'rtc:incoming') {
+      this.answer(rt)
+      return
+    }
+    if (e && rt.sender_cid) {
+      this.cids.set(e, rt.sender_cid)
+    }
     if (e !== this.id) {
       if (n === 'error') {
         this.onerror(String(r))
@@ -514,40 +750,8 @@ var Multiplayer = class {
             s.left = true
             this.onchange()
           }
-          if (r.t === 'car' && Array.isArray(r.data) && r.data.length === 10 && r.data.every(Number.isFinite)) {
-            let [o, a, l, c, u, d, f, h, p, _] = r.data
-            let limits = TRACKS[this.match.track]
-            if (
-              o < (s.sample?.t ?? -10) ||
-              a < 0 ||
-              a > limits.length ||
-              Math.abs(l) > 20 ||
-              Math.abs(c) > limits.maxHeight ||
-              u < 0 ||
-              u > limits.maxSpeed ||
-              _ < 0 ||
-              (_ && _ > o + 0.2) ||
-              (_ && a < limits.length)
-            ) {
-              return
-            }
-            s.sample = {
-              t: o,
-              s: a,
-              x: l,
-              y: c,
-              v: u,
-              vx: d,
-              vy: f,
-              boost: h,
-              crash: p,
-              done: _,
-            }
-            s.seen = Date.now()
-            if (_ && !s.done) {
-              s.done = _
-              this.onchange()
-            }
+          if (r.t === 'p2p') {
+            this.onPacket(e, r.p)
           }
           return
         }
@@ -1002,6 +1206,7 @@ function newShip(t = 0) {
     buffer: 0,
     grace: 0,
     lastPad: -1,
+    push: 0,
   }
 }
 function stepShip(t, e, n, i, r = () => {}) {
@@ -1030,11 +1235,14 @@ function stepShip(t, e, n, i, r = () => {}) {
   }
   t.v += clamp(s - t.v, -(e.brake ? 65 : 22) * n, (t.boost ? 75 : 30) * n)
   t.vx += (e.axis * (t.air ? 12 : 15) - t.vx) * (1 - Math.exp(-n * (t.air ? 7 : 13)))
-  t.x += t.vx * n
+  // push is the sideways speed left from a collision; it fades in about half a second
+  t.x += (t.vx + t.push) * n
+  t.push *= Math.exp(-n * 5)
   t.s += t.v * n
   if (track.walls.some(([l, c]) => t.s >= l && t.s < c) && Math.abs(t.x) > 7.3 && Math.abs(t.x) < 9) {
     t.x = Math.sign(t.x) * 7.3
     t.vx = 0
+    t.push = 0
   }
   let up = rampAt(t.s)
   let lip = !t.air && track.ramps.find(l => t.s >= l.end && t.s - t.v * n < l.end)
@@ -2101,6 +2309,10 @@ function buildOrbitalScene() {
   })
   let f = flatMaterial(16777215, {
     map: padTexture('#ff412c', 'hazard'),
+    // Drawn in front of the box it is mounted on, however far away
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
   })
   let h = []
   let p = new Map()
@@ -2161,7 +2373,7 @@ function buildOrbitalScene() {
         f,
         trackX(y) + M - P / 2 + (P / Math.round(P / 3)) * (L + 0.5),
         trackY(y) + D / 2,
-        -y + 1.42,
+        -y + 1.46,
       )
     }
     S(y, M, D, P + 0.1, 0.13, 3, 16732209)
@@ -2427,7 +2639,12 @@ function buildNovaScene(renderer) {
   let road = flatMaterial(16777215, { map: novaRoadTexture() })
   let boost = flatMaterial(16777215, { map: padTexture('#00deff'), transparent: true })
   let gold = flatMaterial(16777215, { map: padTexture('#ff9b00'), transparent: true })
-  let hazard = flatMaterial(16777215, { map: padTexture('#ff412c', 'hazard') })
+  let hazard = flatMaterial(16777215, {
+    map: padTexture('#ff412c', 'hazard'),
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  })
   gold.map.wrapT = boost.map.wrapT = THREE.RepeatWrapping
   let both = { side: THREE.DoubleSide }
   let deck = flatMaterial(16777215, { map: deckTexture(), ...both })
@@ -2700,10 +2917,14 @@ function buildNovaScene(renderer) {
   for (let [s, lane, wide, high] of track.barriers) {
     block(s, lane, high / 2, wide, high, 2.8, 0x540f21)
     block(s, lane, high, wide + 0.1, 0.13, 3, 0xff4d31)
+    // Mounted on the face of the box itself. Measured along a bending road, they could sink into it.
+    let box = standOnRoad(new THREE.Object3D(), s, lane, high / 2)
+    box.updateMatrixWorld()
     let count = Math.round(wide / 3)
     for (let i = 0; i < count; i++) {
       let panel = addMesh(scene, new THREE.PlaneGeometry(wide / count, high), hazard)
-      standOnRoad(panel, s - 1.42, lane - wide / 2 + (wide / count) * (i + 0.5), high / 2)
+      panel.position.copy(box.localToWorld(new THREE.Vector3(-wide / 2 + (wide / count) * (i + 0.5), 0, 1.46)))
+      panel.quaternion.copy(box.quaternion)
     }
     for (let side of [-1, 1]) {
       glowAt(s - 1.5, lane + (side * wide) / 2, high, 4, 0xff2b05)
@@ -2889,10 +3110,11 @@ function createGraphics(t) {
           placeOnTrack(j, re.s, re.x)
         }
         O.position.y = 0.77 + re.y + Math.sin(P * 6) * 0.035
-        O.rotation.z = -re.vx * 0.024 + (re.crash > 0 ? P * 10 : 0)
-        O.rotation.y = -re.vx * 0.014
-        O.rotation.x = re.vy * 0.015 + (ramp.ramp && re.y < ramp.height + 0.2 ? Math.atan(ramp.slope) : 0)
-        O.visible = !(re.crash > 0.15) || !(re.crash < 0.7)
+        let lean = re.lean ?? re.vx + re.push
+        O.rotation.z = -lean * 0.024 + (re.crash > 0 ? P * 10 : 0)
+        O.rotation.y = -lean * 0.014
+        O.rotation.x = (re.nose ?? re.vy) * 0.015 + (ramp.ramp && re.y < ramp.height + 0.2 ? Math.atan(ramp.slope) : 0)
+        O.visible = (!(re.crash > 0.15) || !(re.crash < 0.7)) && !(re.ghost && Math.floor(P * 9) % 2)
         ee.visible = re.y < 0.4 && re.y >= 0
         if (track === nova) {
           // High jumps need a shadow on the road below to judge the landing
@@ -2930,6 +3152,22 @@ function createGraphics(t) {
       n.lookAt(trackX(k + 14) + L.x * 0.63, trackY(k + 14) + 1.15 + L.y * 0.23, -k - 14)
     }
     n.rotateZ(-L.vx * 0.0025)
+    if (shake > 0.01) {
+      n.position.x += (Math.random() - 0.5) * shake
+      n.position.y += (Math.random() - 0.5) * shake
+      shake *= Math.exp(-D * 9)
+    }
+    flying = flying.filter(spark => {
+      spark.life -= D
+      if (spark.life <= 0 || spark.sprite.parent !== e) {
+        spark.sprite.removeFromParent()
+        spark.sprite.material.dispose()
+        return false
+      }
+      spark.sprite.position.addScaledVector(spark.speed, D)
+      spark.sprite.material.opacity = spark.life / spark.full
+      return true
+    })
     n.fov += ((T < 1 ? 79 : 65) + L.v * 0.085 + (L.boost > 0 ? 5 : 0) - n.fov) * (1 - Math.exp(-D * 5))
     n.updateProjectionMatrix()
     if (s) {
@@ -2943,9 +3181,29 @@ function createGraphics(t) {
       o.render(e, n, E, y, M)
     }
   }
+  // Where two ships touch: a flash and a few sparks
+  let flying = []
+  let shake = 0
+  function sparks(at, x, y, power) {
+    if (!s) {
+      return
+    }
+    shake = Math.min(0.5, power * 0.045)
+    let here = track.point(at, x, y)
+    let ahead = new THREE.Vector3(...track.point(at + 1, x, y)).sub(new THREE.Vector3(...here))
+    for (let i = 0; i < 13; i++) {
+      let size = i ? 0.35 + Math.random() * 0.5 : 5
+      let full = i ? 0.25 + Math.random() * 0.35 : 0.16
+      let speed = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5)
+        .multiplyScalar(i ? 22 : 0)
+        .addScaledVector(ahead, 38)
+      flying.push({ sprite: addGlow(e, ...here, size, size, i % 3 ? 0xffa436 : 0xfff2d0, 1), speed, life: full, full })
+    }
+  }
   return {
     setup: C,
     draw: x,
+    sparks,
   }
 }
 
@@ -2995,6 +3253,7 @@ function playSound(t) {
     jump: [230, 770, 0.25],
     boost: [110, 940, 0.48],
     launch: [150, 1250, 0.7],
+    bump: [240, 62, 0.16],
     land: [120, 54, 0.1],
     gate: [760, 1200, 0.23],
     collision: [170, 29, 0.5],
@@ -3007,7 +3266,7 @@ function playSound(t) {
   let s = audio.createOscillator()
   let o = audio.createGain()
   let a = audio.currentTime
-  s.type = ['fall', 'collision', 'boost'].includes(t) ? 'sawtooth' : 'sine'
+  s.type = ['fall', 'collision', 'boost', 'bump'].includes(t) ? 'sawtooth' : 'sine'
   s.frequency.setValueAtTime(n, a)
   s.frequency.exponentialRampToValueAtTime(i, a + r)
   o.gain.setValueAtTime(0.35, a)
@@ -3057,34 +3316,152 @@ var graphics
 function loadGraphics() {
   graphics ||= createGraphics($('view'))
 }
-function predictRival(t, e, n) {
-  if (t.left) {
+// Where a rival is right now. Their last packet is a moment old, so it is carried forward with the same rules
+// their ship follows: steering, speed, gravity, ramps. When a new packet shows that guess was a little off, the
+// difference is faded out instead of making the ship jump.
+function predictRival(rival, time, dt) {
+  if (rival.left) {
     return null
   }
-  let i = t.sample
+  let i = rival.sample
   if (!i) {
-    return newShip(t.lane)
+    return newShip(rival.lane)
   }
-  let r = clamp(e - i.t + 0.035, 0, 0.32)
-  let s = t.display || {
-    ...i,
+  let offset = multiplayer.links.get(rival.id)?.offset || 0
+  let age = clamp(time + offset - i.t, 0, 0.6)
+  let steer = (x, speed, target, t) => {
+    let k = Math.exp(-13 * t)
+    return [x + target * t + ((speed - target) * (1 - k)) / 13, target + (speed - target) * k]
   }
-  let o = Math.abs(s.s - i.s) > 16 ? 1 : 1 - Math.exp(-n * 21)
-  s.s += (Math.min(track.length, i.s + i.v * r) - s.s) * o
-  s.x += (i.x + i.vx * Math.min(0.14, r) - s.x) * o
-  // Without vertical speed the ship is on the road, or on a ramp
-  let y = i.vy ? Math.max(-3, i.y + i.vy * r - (i.y > 0 ? r * 16 * r : 0)) : rampAt(i.s + i.v * r).height
-  s.y += (y - s.y) * o
-  Object.assign(s, {
-    v: i.v,
-    vx: i.vx,
-    vy: i.vy,
-    boost: i.boost,
-    crash: i.crash,
-    done: i.done,
+  // Players steer in taps, so a held key is only trusted for a moment
+  let held = Math.min(age, 0.1)
+  let [x, vx] = steer(i.x, i.vx, i.axis * (i.air ? 12 : 15), held)
+  if (age > held) {
+    ;[x, vx] = steer(x, vx, 0, age - held)
+  }
+  x += (i.push * (1 - Math.exp(-5 * age))) / 5
+  let target = i.brake ? 16 : i.boost > 0 ? 76 : i.gas ? 58 : 40
+  let gain = i.crash > 0 || i.done ? 0 : clamp(target - i.v, -(i.brake ? 65 : 22) * age, (i.boost > 0 ? 75 : 30) * age)
+  let now = { ...i, x, vx, v: i.v + gain, s: Math.min(track.length, i.s + (i.v + gain / 2) * age) }
+  let ground = rampAt(now.s).height
+  if (i.air) {
+    now.y = i.y + i.vy * age - 16 * age * age
+    now.vy = i.vy - 32 * age
+    if (i.y >= -0.1 && now.y < ground && !track.gaps.some(([l, c]) => now.s >= l && now.s < c)) {
+      now.y = ground
+      now.vy = 0
+    }
+  } else if (!(i.crash > 0)) {
+    now.y = ground
+  }
+  let shown = rival.display
+  let off = rival.off || { s: 0, x: 0, y: 0 }
+  if (rival.drawn !== i) {
+    rival.drawn = i
+    if (shown) {
+      off = {
+        s: shown.s + shown.v * dt - now.s,
+        x: shown.x + (shown.vx + shown.push) * dt - now.x,
+        y: shown.y + (now.air ? shown.vy * dt : 0) - now.y,
+      }
+      if (Math.abs(off.s) > 16 || Math.abs(off.x) > 9 || i.crash > 0) {
+        off = { s: 0, x: 0, y: 0 }
+      }
+    }
+  }
+  let fade = Math.exp(-dt * 18)
+  rival.off = { s: off.s * fade, x: off.x * fade, y: off.y * fade }
+  now.s += rival.off.s
+  now.x += rival.off.x
+  now.y += rival.off.y
+  // The lean and the nose follow smoothly too
+  let ease = 1 - Math.exp(-dt * 14)
+  now.lean = shown ? shown.lean + (vx + i.push - shown.lean) * ease : vx
+  now.nose = shown ? shown.nose + (now.vy - shown.nose) * ease : now.vy
+  rival.display = now
+  return now
+}
+// ----- Collisions -----
+// Every page moves only its own ship. When it touches a rival, it takes its half of the bump and tells the rival,
+// whose page takes the other half, unless that page had already noticed the same bump.
+var SHIP_WIDE = 3.1
+var SHIP_LONG = 4.5
+var SHIP_HIGH = 1.4
+function feelHit(ship, kind, side, power) {
+  if (kind === 0) {
+    ship.push = clamp(ship.push + side * power, -10, 10)
+  } else {
+    // 1: hit from behind, 2: ran into the ship ahead
+    ship.v = clamp(ship.v + (kind === 1 ? power * 0.6 : -power), 12, track.maxSpeed - 1)
+  }
+}
+function touchRivals(me, myIndex, ships, players, contacts, time, dt, onbump) {
+  for (let { rival, kind, side, power } of multiplayer.hits.splice(0)) {
+    let contact = contacts.get(rival)
+    if (!me.crash && !me.ghost && !(contact && time - contact.bumped < 0.45)) {
+      contacts.set(rival, { kind: kind ? 1 : 0, side: kind ? 0 : side, seen: time, bumped: time })
+      feelHit(me, kind, side, power)
+      onbump(
+        players.findIndex(p => p.id === rival),
+        power,
+      )
+    }
+  }
+  let blocked = false
+  players.forEach((rival, n) => {
+    let other = ships[n]
+    if (n === myIndex || !other || other.done || rival.left) {
+      return
+    }
+    let aside = me.x - other.x
+    let along = me.s - other.s
+    let sideGap = SHIP_WIDE - Math.abs(aside)
+    let longGap = SHIP_LONG - Math.abs(along)
+    if (sideGap <= 0 || longGap <= 0 || Math.abs(me.y - other.y) > SHIP_HIGH) {
+      return
+    }
+    if (me.ghost || me.crash > 0 || other.ghost || other.crash > 0 || time < 1.5 || !multiplayer.fair(rival.id)) {
+      // Still overlapping: a ship that just came back stays out of reach until it is clear
+      blocked = true
+      return
+    }
+    let contact = contacts.get(rival.id)
+    if (!contact || time - contact.seen > 0.25) {
+      // Nose to tail, or side by side? Whichever overlap is smaller is the one that just began.
+      let kind = longGap / SHIP_LONG < sideGap / SHIP_WIDE ? 1 : 0
+      contact = { kind, side: Math.sign(aside) || (me.s > other.s ? 1 : -1), bumped: -9 }
+      contacts.set(rival.id, contact)
+    }
+    contact.seen = time
+    // Remembered, so nobody slides through to the other side
+    let side = contact.side || Math.sign(aside) || 1
+    let closing = contact.kind ? (other.v - me.v) * Math.sign(along) : (other.vx + other.push - me.vx - me.push) * side
+    if (time - contact.bumped > 0.45 && closing > (contact.bumped < 0 ? (contact.kind ? 0.5 : -0.5) : 4)) {
+      contact.bumped = time
+      let power = contact.kind ? clamp(2 + closing * 0.45, 2, 14) : clamp(3 + closing * 0.4, 3, 9)
+      // kind as the receiver feels it: 0 from the side, 1 from behind, 2 from the front
+      let mine = contact.kind ? (along > 0 ? 1 : 2) : 0
+      feelHit(me, mine, side, power)
+      multiplayer.tellHit(rival.id, mine ? 3 - mine : 0, -side, power)
+      onbump(n, power)
+    }
+    // Ships never stay inside each other
+    if (contact.kind) {
+      if (along < 0) {
+        me.s -= longGap * (1 - Math.exp(-dt * 20))
+        me.v = Math.min(me.v, other.v)
+      }
+    } else {
+      // Each ship gives way by half, so steering into a rival shoves them along
+      let depth = SHIP_WIDE - aside * side
+      me.x += side * Math.min(depth * 0.5, 0.5) * (1 - Math.exp(-dt * 40))
+      let into = (other.vx + other.push - me.vx - me.push) * side
+      if (into > 0) {
+        me.vx += side * into * 0.5
+      }
+    }
   })
-  t.display = s
-  return s
+  return blocked
 }
 function runRace(t, e, n) {
   loadGraphics()
@@ -3118,13 +3495,15 @@ function runRace(t, e, n) {
   let c = t?.at ?? Date.now() + 3300
   let u = performance.now()
   let d = ''
-  let f = -2
   let h = 0
   let p
   let _ = false
   let g = 0
   let m = ''
   let v = 0
+  let contacts = new Map()
+  let ghostUntil = 0
+  a.ghost = false
   let S = (A, C) => {
     m = A
     v = g + C
@@ -3172,17 +3551,33 @@ function runRace(t, e, n) {
     if (x > 0) {
       for (x - g > 0.5 && (g = x - 0.1); g + 1 / 120 <= x && !a.done;) {
         g += 1 / 120
+        let down = a.crash > 0
         stepShip(a, M, 1 / 120, g, b)
+        if (down && !(a.crash > 0)) {
+          // Back on the road after a crash: other ships pass through for a moment
+          ghostUntil = g + 1.8
+        }
         M.jump = false
         jumpPressed = false
       }
     }
     setEngineSound(a.v)
-    if (i && (x - f > 0.102 || a.done)) {
-      e.update(a, x)
-      f = x
+    // Rivals are drawn for the same instant as this ship's last physics step
+    let instant = x > 0 ? g : x
+    let P = r.map((k, F) => (o === F ? a : predictRival(k, instant, C)))
+    if (i) {
+      let blocked =
+        x > 0 &&
+        !a.done &&
+        touchRivals(a, o, P, r, contacts, g, C, (rival, power) => {
+          playSound('bump')
+          if (P[rival]) {
+            graphics.sparks((a.s + P[rival].s) / 2, (a.x + P[rival].x) / 2, (a.y + P[rival].y) / 2 + 0.8, power)
+          }
+        })
+      a.ghost = g < ghostUntil || (a.ghost && blocked)
+      e.update(a, instant, M)
     }
-    let P = r.map((k, F) => (o === F ? a : predictRival(k, x, C)))
     graphics.draw(P, o, x, C)
     let D = clamp((a.s / track.length) * 100, 0, 100)
     $('timer').textContent = formatTime(Math.max(0, x))
@@ -3418,6 +3813,7 @@ function openHelp() {
  <p><i class="legend" style="background:#00deff"></i>Cross blue chevrons for a speed boost.</p>
  <p><i class="legend" style="background:#ff432b"></i>Steer clear of red barriers. Crashes put you back on the last safe platform.</p>
  <p>Loops and tunnels hold your ship on the road, even upside down.</p>
+ <p>In multiplayer, ships bump into each other. After a crash your ship blinks, and rivals pass through it.</p>
  <p>On touchscreens, use the steering, brake and jump buttons. Acceleration is automatic.</p>
  ${button('close', 'Got it', 'primary')}</div>`,
   )

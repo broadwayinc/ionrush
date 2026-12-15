@@ -22,7 +22,11 @@ For multiplayer, use different guest sessions or accounts. The host creates a ro
 
 ## Architecture
 
-The lobby uses Skapi Realtime group presence, private requests to each host and host-published rosters. Each race switches to its own group. The host schedules a start against a clock offset estimated from private round trips. Clients simulate at 120 Hz, send snapshots at roughly 9 Hz, and smooth remote poses between messages. Results use client finish times and are intended for casual play. There is no server-authoritative anti-cheat system.
+The lobby uses Skapi Realtime group presence, private requests to each host and host-published rosters. Each race switches to its own group. The host schedules a start against a clock offset estimated from private round trips. Clients simulate at 120 Hz. Results use client finish times and are intended for casual play. There is no server-authoritative anti-cheat system.
+
+During a race the pilots connect browser to browser with `connectRTC()` and its `gaming` data channel, and send their ship 30 times a second. A pair that cannot connect, or loses its channel, uses Skapi messages 10 times a second instead: a private message when there is one such rival, a group message when there are more. Pings on the same path measure the difference between the two clocks, so each page knows where a rival is now, not where it was: `predictRival` carries the last packet forward with the ship's own steering, speed and gravity, and fades out any error when the next one arrives.
+
+Each page moves only its own ship. When two ships touch, `touchRivals` applies that page's half of the bump and repeats a short hit notice in the next packets, so the other page applies its half exactly once. Contacts are worked out in track coordinates, which is why they work in loops. Ships pass through each other for the first 1.5 seconds, for 1.8 seconds after a reset, and whenever the connection between the two is too slow (over 260 ms there and back) or quiet.
 
 Both tracks and the physics are in the track section of `index.html`. Nova Spiral is described by the `NOVA_PIECES` list: each piece sets its length, turn, slope, twist or loop, and the ramps, gaps, barriers and boosts on it. The default renderer builds geometry, materials and vehicle models in Three.js. When no WebGL 2 context can be created, a second renderer projects the track and rasterizes the same vehicle meshes using Canvas 2D.
 

@@ -30,7 +30,7 @@ header{top:4.6%}footer{bottom:4.6%}
 nav{display:flex;gap:10px}.tool:hover{background-color:#2d395b}
 #selection{position:absolute;top:50.5%;transform:translateY(-50%);left:7.1vw;width:min(36vw,59vh,620px)}
 h1{filter:drop-shadow(0px 6px 18px #020418aa);margin:0 0 min(6.5vh,4.3vw) -1%;width:101%}
-#modes{width:82%;display:grid;gap:clamp(10px,1.7vh,20px)}
+#modes{width:82%;display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(10px,1.7vh,20px)}
 .mode,.action,.guide,h2,.display,#circuit strong,.speed{font:italic 700 1.5rem Tall,Impact,sans-serif;text-transform:uppercase;letter-spacing:.04em}
 .mode{--cut:polygon(3.7% 0,100% 0,96.3% 100%,0 100%);position:relative;isolation:isolate;clip-path:var(--cut);background:#9cb1d890;justify-content:flex-start;padding-left:9%;gap:7%;height:clamp(55px,8.15vh,92px);font-size:clamp(1.45rem,min(2.05vw,3.7vh),2.6rem)}
 .mode:before{content:"";position:absolute;inset:1px;z-index:-1;clip-path:var(--cut);background:linear-gradient(110deg,#151d35,#091028ed)}
@@ -148,6 +148,15 @@ h1{width:85%;margin-bottom:clamp(40px,11vh,110px);filter:drop-shadow(1px 4px 10p
 .track .row{width:100%;margin-top:10px;font-weight:bold}
 @media(max-aspect-ratio:1/1){.tracks{grid-template-columns:1fr}.track svg{aspect-ratio:3}}
 @media(max-height:560px) and (orientation:landscape){.track svg{aspect-ratio:4;margin-bottom:8px}.track{padding-bottom:10px}.track .row{margin-top:2px}}
+.board{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:5px;max-height:46dvh;overflow:auto;touch-action:pan-y}
+.board li{display:grid;grid-template-columns:3.4em 1fr auto;align-items:center;gap:10px;padding:10px 14px;border-radius:5px;background:#19243f91;font-weight:bold}
+.board li>:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board li>:first-child{color:#b9c6de}
+.board li:nth-child(-n+3)>:first-child{color:#ffc14d}
+.board .me{background:#ff432b2e;box-shadow:inset 3px 0 var(--red)}
+.board time{font:900 .95rem Orbit,monospace}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tabs [aria-pressed=true]{background-color:#ff432b40;border-color:#ff6a4c}
 #extras{display:flex;align-items:center;gap:clamp(6px,1.65vw,26px);white-space:nowrap}
 #extras .guide{margin-left:0;font-size:clamp(.82rem,1.13vw,1.25rem);gap:.58em;padding:6px 2px}
 #extras .guide:first-child{margin-left:5%}
@@ -155,7 +164,7 @@ h1{width:85%;margin-bottom:clamp(40px,11vh,110px);filter:drop-shadow(1px 4px 10p
 #preview video{width:100%;aspect-ratio:16/9;display:block;background:#020414}
 #preview .close{background:#000c;right:12px;top:12px}
 @media(max-width:1060px),(max-height:560px){#extras .guide{font-size:clamp(.7rem,1.28vw,.84rem);letter-spacing:.035em}#extras .guide:first-child{margin-left:2%}}
-@media(max-aspect-ratio:1/1){#extras{gap:7vw}#extras .guide{font-size:clamp(.72rem,3.4vw,1rem)}}
+@media(max-aspect-ratio:1/1){#extras{gap:4vw}#extras .guide{font-size:clamp(.6rem,2.9vw,1rem);letter-spacing:.02em;gap:.45em}#extras .guide:first-child{margin-left:0}}
 </style>
 </head>
 <body>
@@ -181,6 +190,7 @@ h1{width:85%;margin-bottom:clamp(40px,11vh,110px);filter:drop-shadow(1px 4px 10p
    <button class="mode primary" data-act="multi"><span data-ico="users"></span>Multiplayer<i></i></button>
    <button class="mode" data-act="solo"><span data-ico="flag"></span>Solo race<i></i></button>
    <div id="extras"><button class="guide" data-act="help"><span data-ico="gamepad"></span>How to play</button>
+<button class="guide" data-act="board"><span data-ico="trophy"></span>Ranking</button>
 <button class="guide" id="watch" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M10 8.5 16 12 10 15.5Z" stroke-linejoin="round"/></svg>Trailer</button></div>
   </div>
  </section>
@@ -3267,6 +3277,8 @@ var icons = {
   min: '<path d="M8 3v3a2 2 0 0 1-2 2H3"></path><path d="M21 8h-3a2 2 0 0 1-2-2V3"></path><path d="M3 16h3a2 2 0 0 1 2 2v3"></path><path d="M16 21v-3a2 2 0 0 1 2-2h3"></path>',
   pause: '<rect x="14" y="3" width="5" height="18" rx="1"></rect><rect x="5" y="3" width="5" height="18" rx="1"></rect>',
   x: '<path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>',
+  trophy:
+    '<path d="M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978"></path><path d="M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978"></path><path d="M18 9h1.5a1 1 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"></path><path d="M6 9H4.5a1 1 0 0 1 0-5H6"></path>',
   check: '<path d="M20 6 9 17l-5-5"></path>',
   plus: '<path d="M5 12h14"></path><path d="M12 5v14"></path>',
   out: '<path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>',
@@ -3290,6 +3302,7 @@ var busy = false
 var menuIndex = -1
 var toastTimer
 var rankingTimer
+var pilotName = () => user.nickname || user.name || 'Pilot ' + user.user_id.slice(-4)
 function refreshHeader() {
   $('utilities').innerHTML =
     toolButton('sound', muted ? 'Enable sound' : 'Mute sound', muted ? 'mute' : 'sound') +
@@ -3297,7 +3310,7 @@ function refreshHeader() {
     (document.fullscreenEnabled
       ? toolButton('full', document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen', document.fullscreenElement ? 'min' : 'full')
       : '')
-  $('nickname').textContent = user?.nickname || user?.name || (user ? 'Pilot ' + user.user_id.slice(-4) : 'Guest')
+  $('nickname').textContent = user ? pilotName() : 'Guest'
   $('currentTrack').textContent = track.name
   $('accountLabel').textContent = user ? 'Account' : 'Sign in'
 }
@@ -3328,6 +3341,7 @@ var multiplayer = new Multiplayer(skapi, refreshRooms, startRace, showMessage)
 function showMenu() {
   clearInterval(rankingTimer)
   screen = 'menu'
+  submitting = false
   race?.end()
   race = null
   modal.close()
@@ -3409,17 +3423,19 @@ function openHelp() {
   )
 }
 function openAuth(t = false) {
+  let online = wantsMultiplayer && !submitting
   openModal(
     'auth',
     t ? 'Create account' : 'Sign in',
-    `<form id="auth">
+    `${submitting ? `<p style="margin-bottom:16px">${user?.anonymous ? 'Guest times are not saved. ' : ''}${t ? 'Create a free account and your' : 'Sign in and your'} ${formatTime(lastRace.time)} goes straight on the ${lastRace.track.name} ranking${t ? ', under your pilot name' : ''}.</p>` : ''}<form id="auth">
  ${t ? '<label>Pilot name<input required maxlength="18" name="nickname" placeholder="Your callsign" autocomplete="nickname"></label>' : ''}
  <label>Email<input required name="email" type="email" autocomplete="email" placeholder="pilot@example.com"></label>
  <label>Password<input required minlength="6" maxlength="60" type="password" name="password" autocomplete="${t ? 'new-password' : 'current-password'}" placeholder="At least 6 characters"></label>
  <button class="action primary" type="submit">${t ? 'Create account' : 'Sign in'}</button></form>
  <div class="stack" style="margin-top:10px"><button class="link" data-act="${t ? 'signin' : 'signup'}">${t ? 'Already registered? Sign in' : 'Create an account'}</button>
- ${wantsMultiplayer ? button('guest', 'Race as guest', '', 'user') : ''}</div>`,
-    wantsMultiplayer ? 'Multiplayer' : 'Pilot profile',
+ ${online ? button('guest', 'Race as guest', '', 'user') : ''}</div>`,
+    submitting ? 'Ranking' : online ? 'Multiplayer' : 'Pilot profile',
+    submitting ? 'results' : 'close',
   )
   $('auth').onsubmit = e => {
     e.preventDefault()
@@ -3434,7 +3450,9 @@ function openAuth(t = false) {
           })
         : skapi.login(n))
       refreshHeader()
-      if (wantsMultiplayer) {
+      if (submitting) {
+        await submitRecord()
+      } else if (wantsMultiplayer) {
         await enterLobby()
       } else {
         showMenu()
@@ -3444,6 +3462,7 @@ function openAuth(t = false) {
 }
 function openAccount() {
   wantsMultiplayer = false
+  submitting = false
   if (!user) {
     return openAuth()
   }
@@ -3580,24 +3599,142 @@ function resumeRace() {
 var finalPlayers
 function showResults(t, e, n) {
   finalPlayers = t
-  let best = bestKey(track)
-  let i = !n && e.done && (!localStorage[best] || e.done < +localStorage[best])
-  if (i) {
-    localStorage[best] = e.done
+  if (!n) {
+    let best = bestKey(track)
+    let faster = !localStorage[best] || e.done < +localStorage[best]
+    if (faster) {
+      localStorage[best] = e.done
+    }
+    lastRace = { track, time: Math.round(e.done * 1000) / 1000, falls: e.falls, faster, sent: false }
+    openResults()
+    return
   }
   openModal(
     'results',
     e.done ? 'Race complete' : 'Time limit',
-    `<div class="stack"><div><small>${i ? 'New personal best' : 'Your time'}</small><div class="result" style="font-size:2rem">${e.done ? formatTime(e.done) : 'DNF'}</div></div>
- ${n ? '<div id="ranking"></div><p id="waiting"></p>' : `<div class="stat">Personal best<b>${formatTime(+localStorage[best])}</b></div><div class="stat">Resets<b>${e.falls}</b></div>`}
- ${n ? button('return', 'Return to lobby', 'primary') : button('restart', 'Race again', 'primary') + button('tracks', 'Change track')}${button('exit', 'Main menu')}</div>`,
+    `<div class="stack"><div><small>Your time</small><div class="result" style="font-size:2rem">${e.done ? formatTime(e.done) : 'DNF'}</div></div>
+ <div id="ranking"></div><p id="waiting"></p>
+ ${button('return', 'Return to lobby', 'primary')}${button('exit', 'Main menu')}</div>`,
     trackTitle(track),
     '',
   )
-  if (n) {
-    refreshRanking()
-    rankingTimer = setInterval(refreshRanking, 1000)
+  refreshRanking()
+  rankingTimer = setInterval(refreshRanking, 1000)
+}
+// The end of a solo race. It can be opened again after signing in or looking at the ranking.
+function openResults() {
+  let { track: t, time, falls, faster, sent } = lastRace
+  submitting = false
+  openModal(
+    'results',
+    'Race complete',
+    `<div class="stack"><div><small>${faster ? 'New personal best' : 'Your time'}</small><div class="result" style="font-size:2rem">${formatTime(time)}</div></div>
+ <div class="stat">Personal best<b>${formatTime(+localStorage[bestKey(t)])}</b></div><div class="stat">Resets<b>${falls}</b></div>
+ ${sent ? button('board', 'See ranking', 'primary', 'trophy') : (hasAccount() ? '' : '<p>Put your name on the board: create a free account or sign in, and this time is saved for everyone to see.</p>') + button('submit', 'Submit to ranking', 'primary', 'trophy')}${button('restart', 'Race again')}${button('tracks', 'Change track')}${button('exit', 'Main menu')}</div>`,
+    trackTitle(t),
+    '',
+  )
+}
+
+// ---------- Ranking ----------
+// Each track has a public table with one record per pilot. The race time is its index, so reading the
+// table in index order gives the ranking.
+var lastRace = null
+var submitting = false
+var boardTrack = null
+var hasAccount = () => !!user && !user.anonymous
+var boardTable = t => ({ name: 'ranking_' + t.id, access_group: 'public' })
+async function myRecord(t) {
+  let { list } = await skapi.getRecords({ table: boardTable(t), index: { name: '$user_id', value: user.user_id } }, { limit: 1 })
+  return list[0]
+}
+async function submitRecord() {
+  // Guest sessions are temporary, so only a real account can be on the ranking. New pilots get the sign-up form first.
+  if (!hasAccount()) {
+    submitting = true
+    openAuth(true)
+    return
   }
+  let { track: t, time } = lastRace
+  let note
+  try {
+    let mine = await myRecord(t)
+    if (mine && mine.index.value <= time) {
+      note = `Your faster time of ${formatTime(mine.index.value)} stays on the ranking.`
+    } else {
+      let config = { table: boardTable(t), index: { name: 'time', value: time } }
+      if (mine) {
+        config.record_id = mine.record_id
+      }
+      await skapi.postRecord({ name: pilotName().trim().slice(0, 18) }, config)
+      note = `${formatTime(time)} is on the ranking.`
+    }
+  } catch (e) {
+    openResults()
+    throw e
+  }
+  lastRace.sent = true
+  submitting = false
+  openBoard(t, note)
+}
+async function openBoard(t, note = '') {
+  let afterRace = !$('race').hidden
+  boardTrack = t
+  if (!afterRace) {
+    wantsMultiplayer = false
+  }
+  openModal(
+    'board',
+    'Ranking',
+    `<div class="tabs">${Object.values(TRACKS)
+      .map(k => `<button class="flat" data-act="board" data-id="${k.id}" aria-pressed="${k === t}">${k.name}</button>`)
+      .join(
+        '',
+      )}</div>${note ? `<p style="margin-top:14px">${note}</p>` : ''}<div id="board" aria-live="polite"><p style="margin-top:14px">Loading…</p></div>`,
+    'Solo race',
+    afterRace ? 'results' : 'close',
+  )
+  let list = []
+  let mine
+  let failed = ''
+  try {
+    // Slower than the fastest the ship can go, so impossible times are left out
+    list = (
+      await skapi.getRecords(
+        { table: boardTable(t), index: { name: 'time', value: t.length / t.maxSpeed, condition: '>' } },
+        { limit: 100, ascending: true },
+      )
+    ).list
+    if (hasAccount() && !list.some(r => r.user_id === user.user_id)) {
+      mine = await myRecord(t)
+    }
+  } catch (e) {
+    // The project's Require Login setting hides public records from visitors who are not signed in
+    failed =
+      e.code === 'REQUIRE_LOGIN'
+        ? `<div class="stack" style="margin-top:14px"><p>Sign in to see the ranking.</p>${button('signin', 'Sign in', 'primary', 'user')}</div>`
+        : '<p style="margin-top:14px">Could not load the ranking. Check your connection and open it again.</p>'
+  }
+  // Another track or window may have been opened while this one was loading
+  if (screen !== 'board' || boardTrack !== t) {
+    return
+  }
+  let seen = new Set()
+  let rows = list.filter(r => !seen.has(r.user_id) && seen.add(r.user_id))
+  let row = (r, place) =>
+    `<li class="${r.user_id === user?.user_id ? 'me' : ''}"><span>${place}</span><span>${escapeHtml(cleanName(r.data?.name))}</span><time>${formatTime(r.index.value)}</time></li>`
+  $('board').innerHTML = failed
+    ? failed
+    : rows.length
+      ? `<ol class="board">${rows.map((r, i) => row(r, i + 1)).join('')}${mine ? row(mine, rows.length + '+') : ''}</ol>`
+      : '<p style="margin-top:14px">No times yet. Finish a solo race and be the first.</p>'
+  if (!failed && !hasAccount()) {
+    $('board').insertAdjacentHTML(
+      'beforeend',
+      `<div class="stack" style="margin-top:14px"><p>Want your name here? Create a free account, then submit your time after a solo race.</p>${afterRace ? '' : button('signup', 'Create account', 'primary', 'user') + '<button class="link" data-act="signin">Already registered? Sign in</button>'}</div>`,
+    )
+  }
+  modal.querySelector('.me')?.scrollIntoView({ block: 'nearest' })
 }
 function refreshRanking() {
   if (!$('ranking') || !multiplayer.match) {
@@ -3654,6 +3791,12 @@ var actions = {
   exit: exitToMenu,
   signup: () => openAuth(true),
   signin: () => openAuth(),
+  results: openResults,
+  submit: submitRecord,
+  board: t => {
+    // Not returned, so the window can be closed while it loads
+    openBoard(t.dataset.id ? trackById(t.dataset.id) : lastRace && !$('race').hidden ? lastRace.track : track)
+  },
   create: openCreateRoom,
   lobby: openLobby,
   leave: () => multiplayer.leave(),
@@ -3682,6 +3825,7 @@ var actions = {
   },
   multi: () => {
     wantsMultiplayer = true
+    submitting = false
     if (user) {
       openModal('connecting', 'Connecting…', '<p>Opening the multiplayer lobby.</p>', 'Ion Rush', '')
       return enterLobby().catch(t => {

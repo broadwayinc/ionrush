@@ -2,7 +2,7 @@
 
 [Play on Skapi](https://ionrush.skapi.com/) · [Watch the 24-second trailer](https://ionrush.skapi.com/trailer.mp4)
 
-![Ion Rush racing on Orbital Drift](dist/ion-rush-og.jpg)
+![Ion Rush racing on Orbital Drift](ion-rush-og.jpg)
 
 A browser racer using Three.js, WebGL 2 and Skapi. The server only serves files in dist. All live services use the public Skapi project ID in src/main.js. The app needs sign-up, anonymous login, and enough realtime capacity for up to ten position messages per second per racer. The Seoul project is configured for 1,200 messages per user per minute.
 
@@ -45,4 +45,4 @@ python3 -m pip install -r requirements.txt
 bash render.sh
 ```
 
-Run `node film.mjs --test` from the same directory to generate still frames. If you change the game URL, also edit the end card in `promo/film.mjs`. Third-party font and game license notices are in [dist/licenses.txt](dist/licenses.txt).
+Run `node film.mjs --test` from the same directory to generate still frames. If you change the game URL, also edit the end card in `promo/film.mjs`. Third-party font and game license notices are in [licenses.txt](licenses.txt).

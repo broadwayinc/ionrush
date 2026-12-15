@@ -44,7 +44,7 @@ h1{filter:drop-shadow(0px 6px 18px #020418aa);margin:0 0 min(6.5vh,4.3vw) -1%;wi
 .hints{display:flex;align-items:center;gap:6px;color:#c4cbe2;font-size:.92rem}
 kbd{font:700 .85rem Barlow,sans-serif;border:1px solid #adbdda7a;min-width:26px;display:inline-grid;place-items:center;background:#0b122691;border-radius:5px;padding:3px 7px;box-shadow:0 2px #ffffff26;color:#fff}
 .hints kbd:last-child{margin-left:16px}
-#circuit{display:flex;align-items:center;gap:16px;text-shadow:0 1px 7px #061134}
+#circuit{display:flex;text-align:left;align-items:center;gap:16px;text-shadow:0 1px 7px #061134}
 #circuit svg{width:46px;height:46px;stroke-width:1.4;transform:rotate(-12deg)}
 small,.eyebrow,label{display:block;letter-spacing:.14em;font-size:.78rem;text-transform:uppercase;font-weight:bold;color:#b9c6de}
 #circuit small{color:#d5e9ff;margin-bottom:2px}
@@ -137,6 +137,17 @@ h1{width:85%;margin-bottom:clamp(40px,11vh,110px);filter:drop-shadow(1px 4px 10p
 <meta name="twitter:image" content="https://ionrush.skapi.com/ion-rush-og.jpg">
 <meta name="twitter:image:alt" content="Ion Rush hovercraft chasing a rival on a neon track beneath a ringed planet.">
 <style>
+.tracks{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.track{display:grid;grid-template-columns:100%;justify-items:start;align-content:start;gap:4px;text-align:left;padding:0 0 16px;border:var(--line);border-radius:6px;background:#0d142b;overflow:hidden}
+.track:hover,.track:focus-visible{background-color:#1b2747}
+.track svg{width:100%;height:auto;aspect-ratio:2;margin-bottom:12px;background:linear-gradient(160deg,#1a2a56,#0a1026)}
+.track.nova svg{background:linear-gradient(160deg,#5a2453,#150a26)}
+.track>:not(svg){padding:0 16px}
+.track strong{font:italic 700 1.6rem/1.1 Tall,Impact,sans-serif;text-transform:uppercase;letter-spacing:.03em}
+.track p{font-size:.95rem;line-height:1.4}
+.track .row{width:100%;margin-top:10px;font-weight:bold}
+@media(max-aspect-ratio:1/1){.tracks{grid-template-columns:1fr}.track svg{aspect-ratio:3}}
+@media(max-height:560px) and (orientation:landscape){.track svg{aspect-ratio:4;margin-bottom:8px}.track{padding-bottom:10px}.track .row{margin-top:2px}}
 #extras{display:flex;align-items:center;gap:clamp(6px,1.65vw,26px);white-space:nowrap}
 #extras .guide{margin-left:0;font-size:clamp(.82rem,1.13vw,1.25rem);gap:.58em;padding:6px 2px}
 #extras .guide:first-child{margin-left:5%}
@@ -175,14 +186,14 @@ h1{width:85%;margin-bottom:clamp(40px,11vh,110px);filter:drop-shadow(1px 4px 10p
  </section>
  <footer>
   <div class="hints"><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>Enter</kbd> Select</div>
-  <div id="circuit"><span data-ico="orbit"></span><div><small>Current track</small><strong>Orbital Drift</strong></div></div>
+  <button id="circuit" data-act="tracks"><span data-ico="orbit"></span><span><small>Current track</small><strong id="currentTrack"></strong></span></button>
  </footer>
 </main>
 <div id="race" hidden>
  <div id="view"></div>
  <div id="hud">
   <div class="hudtop"><div class="clock"><small id="raceMode">Time</small><b id="timer">00:00.00</b></div>
-  <div class="progress"><div><small>Orbital Drift</small><strong id="percent"></strong></div><div class="bar"><div id="fill"></div></div></div>
+  <div class="progress"><div><small id="trackName"></small><strong id="percent"></strong></div><div class="bar"><div id="fill"></div></div></div>
   <button class="tool" data-act="pause" aria-label="Race menu" data-ico="pause"></button></div>
   <div id="standings"></div><div id="prompt"></div><div id="count"></div>
   <div class="speed"><span id="km">000</span><small>km/h</small><div class="bar"><div id="rpm"></div></div></div>
@@ -209,7 +220,7 @@ dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js'
 
 // ---------- Multiplayer: lobby, rooms and race messages over Skapi realtime ----------
-var LOBBY = 'IonGrid1'
+var LOBBY = 'IonGrid2'
 var cleanName = t =>
   String(t || 'Pilot')
     .trim()
@@ -321,12 +332,13 @@ var Multiplayer = class {
     }
     this.onchange()
   }
-  create(e) {
+  create(e, track) {
     this.offset = 0
     this.room = {
       host: this.id,
       id: crypto.randomUUID(),
       title: cleanName(e),
+      track,
       players: [
         {
           id: this.id,
@@ -425,6 +437,7 @@ var Multiplayer = class {
       t: 'start',
       room: this.room.id,
       at: Date.now() + 4700,
+      track: this.room.track,
       players: this.room.players,
     }
     this.send(e)
@@ -433,6 +446,7 @@ var Multiplayer = class {
   async launch(e) {
     this.match = {
       id: e.room,
+      track: trackById(e.track).id,
       players: e.players,
       at: e.at - this.offset,
     }
@@ -492,17 +506,18 @@ var Multiplayer = class {
           }
           if (r.t === 'car' && Array.isArray(r.data) && r.data.length === 10 && r.data.every(Number.isFinite)) {
             let [o, a, l, c, u, d, f, h, p, _] = r.data
+            let limits = TRACKS[this.match.track]
             if (
               o < (s.sample?.t ?? -10) ||
               a < 0 ||
-              a > 3200 ||
+              a > limits.length ||
               Math.abs(l) > 20 ||
-              Math.abs(c) > 12 ||
+              Math.abs(c) > limits.maxHeight ||
               u < 0 ||
-              u > 77 ||
+              u > limits.maxSpeed ||
               _ < 0 ||
               (_ && _ > o + 0.2) ||
-              (_ && a < 3200)
+              (_ && a < limits.length)
             ) {
               return
             }
@@ -551,6 +566,7 @@ var Multiplayer = class {
                 id: s.id,
                 host: e,
                 title: cleanName(s.title),
+                track: trackById(s.track).id,
                 players: s.players.map(o => ({
                   id: o.id,
                   name: cleanName(o.name),
@@ -643,6 +659,7 @@ var Multiplayer = class {
               ) {
                 this.launch({
                   ...r,
+                  track: this.room.track,
                   players: this.room.players,
                 })
               }
@@ -655,64 +672,309 @@ var Multiplayer = class {
 }
 
 // ---------- Track layout and ship physics ----------
-var CHECKPOINTS = [0, 600, 1200, 1800, 2400, 3000, 3200]
-var GAPS = [
-  [350, 361],
-  [755, 768],
-  [1080, 1093],
-  [1410, 1421],
-  [1630, 1643],
-  [1960, 1974],
-  [2250, 2263],
-  [2550, 2565],
-  [2720, 2731],
-  [2920, 2935],
-]
-var BARRIERS = [
-  [155, -4, 6, 4],
-  [252, 4, 6, 4],
-  [485, 0, 5, 4],
-  [552, -5, 5, 3],
-  [680, 4, 7, 4],
-  [870, -3, 9, 4],
-  [970, 2.8, 9, 4],
-  [1155, 0, 4, 4],
-  [1290, -4, 7, 4],
-  [1350, 4, 6, 4],
-  [1510, 0, 7, 4],
-  [1730, -3, 9, 4],
-  [1870, 3.5, 8, 4],
-  [2050, 0, 5, 4],
-  [2140, -3, 9, 4],
-  [2338, 3, 9, 4],
-  [2470, 0, 6, 4],
-  [2645, -3, 9, 4],
-  [2820, 3, 9, 4],
-  [3050, -4, 7, 4],
-  [3130, 4, 7, 4],
-]
-var BOOST_PADS = [
-  [88, 0],
-  [190, 3],
-  [400, -3],
-  [623, 3],
-  [807, 0],
-  [1000, -4],
-  [1240, -3],
-  [1450, 4],
-  [1570, -4],
-  [1760, 4],
-  [2005, -3],
-  [2180, 4],
-  [2400, -3],
-  [2595, 4],
-  [2765, -3],
-  [2970, 0],
-  [3080, 3],
-]
+// Every track answers the same questions: where is the road at distance s, what is on it, and how long is it.
+// Ships are simulated in track coordinates: s metres along the road, x across it and y above it.
 var trackX = t => Math.sin(t * 0.012) * 22 + Math.cos(t * 0.007) * 36 - 36
 var trackY = t => Math.sin(t * 0.015) * 3.8 + Math.cos(t * 0.008) * 6 - 6
+var orbital = {
+  id: 'orbital',
+  name: 'Orbital Drift',
+  about: 'Ten gaps on a fast ribbon of road',
+  length: 3200,
+  checkpoints: [0, 600, 1200, 1800, 2400, 3000, 3200],
+  gaps: [
+    [350, 361],
+    [755, 768],
+    [1080, 1093],
+    [1410, 1421],
+    [1630, 1643],
+    [1960, 1974],
+    [2250, 2263],
+    [2550, 2565],
+    [2720, 2731],
+    [2920, 2935],
+  ],
+  // [distance, lane, width, height]
+  barriers: [
+    [155, -4, 6, 4],
+    [252, 4, 6, 4],
+    [485, 0, 5, 4],
+    [552, -5, 5, 3],
+    [680, 4, 7, 4],
+    [870, -3, 9, 4],
+    [970, 2.8, 9, 4],
+    [1155, 0, 4, 4],
+    [1290, -4, 7, 4],
+    [1350, 4, 6, 4],
+    [1510, 0, 7, 4],
+    [1730, -3, 9, 4],
+    [1870, 3.5, 8, 4],
+    [2050, 0, 5, 4],
+    [2140, -3, 9, 4],
+    [2338, 3, 9, 4],
+    [2470, 0, 6, 4],
+    [2645, -3, 9, 4],
+    [2820, 3, 9, 4],
+    [3050, -4, 7, 4],
+    [3130, 4, 7, 4],
+  ],
+  // [distance, lane]
+  pads: [
+    [88, 0],
+    [190, 3],
+    [400, -3],
+    [623, 3],
+    [807, 0],
+    [1000, -4],
+    [1240, -3],
+    [1450, 4],
+    [1570, -4],
+    [1760, 4],
+    [2005, -3],
+    [2180, 4],
+    [2400, -3],
+    [2595, 4],
+    [2765, -3],
+    [2970, 0],
+    [3080, 3],
+  ],
+  arches: [62, 305, 935, 1330, 1740, 2100, 2690],
+  ramps: [],
+  tunnels: [],
+  walls: [],
+  slopePull: 0,
+  maxHeight: 12,
+  maxSpeed: 77,
+  // Where a point beside or above the road is in the world
+  point: (s, x = 0, y = 0) => [trackX(s) + x, trackY(s) + y, -s],
+}
+orbital.resets = [...orbital.gaps, ...orbital.barriers].map(([s]) => s - 50)
+
+// Nova Spiral is laid piece by piece. Each piece bends the road (turn and twist in degrees, pitch is the
+// slope it settles on, loop is a full vertical circle) and places things at metres from its own start.
+var NOVA_PIECES = [
+  { length: 190, arch: 62, pads: [[95, 0]], barriers: [[150, -4, 6, 4]] },
+  { length: 170, pitch: 17, barriers: [[95, 4, 7, 4]], pads: [[55, -3]] },
+  { length: 70, pitch: 0 },
+  { length: 165, checkpoint: 8, ramp: [30, 16, 3.2, 22], gap: 42 },
+  {
+    length: 190,
+    pitch: -18,
+    barriers: [
+      [70, -3.5, 8, 4],
+      [140, 3.5, 8, 4],
+    ],
+    pads: [[100, 4]],
+  },
+  { length: 80, pitch: 0, checkpoint: 62 },
+  {
+    length: 230,
+    turn: 60,
+    tunnel: true,
+    barriers: [
+      [85, -4, 7, 4],
+      [155, 4, 7, 4],
+    ],
+    pads: [[120, 4]],
+  },
+  { length: 70, pads: [[40, 0]] },
+  { length: 235, loop: true, drift: 27 },
+  { length: 70, checkpoint: 40 },
+  {
+    length: 190,
+    turn: -100,
+    barriers: [
+      [60, 3.5, 8, 4],
+      [130, -3.5, 8, 4],
+    ],
+    pads: [[95, -4]],
+  },
+  { length: 290, checkpoint: 12, pads: [[40, 0]], ramp: [85, 18, 3.6, 28], gap: 60 },
+  {
+    length: 500,
+    turn: 360,
+    pitch: -8,
+    checkpoint: 30,
+    barriers: [
+      [105, -4, 7, 4],
+      [190, 3.5, 8, 4],
+      [285, 0, 6, 4],
+      [380, -3.5, 8, 4],
+    ],
+    pads: [
+      [145, 4],
+      [240, -4],
+      [430, 2],
+    ],
+  },
+  { length: 150, pitch: 0, hole: [95, 13] },
+  { length: 45, checkpoint: 25 },
+  { length: 200, twist: 360, pads: [[100, 0]] },
+  { length: 60, barriers: [[45, 0, 5, 4]] },
+  {
+    length: 210,
+    pitch: -15,
+    turn: -55,
+    tunnel: true,
+    barriers: [
+      [90, 4, 7, 4],
+      [160, -4, 7, 4],
+    ],
+    pads: [[125, -4]],
+  },
+  { length: 70, pitch: 0, tunnel: true, checkpoint: 58 },
+  { length: 250, ramp: [50, 18, 3.6, 28], gap: 60 },
+  { length: 60, checkpoint: 15, pads: [[38, 0]] },
+  { length: 235, loop: true, drift: -27 },
+  { length: 30, pads: [[15, 0]] },
+  { length: 235, loop: true, drift: -27 },
+  { length: 130, turn: 30, checkpoint: 20, barriers: [[95, -3, 9, 4]] },
+  { length: 320, pitch: 5, pads: [[20, 0]], ramp: [55, 16, 3.2, 22], gap: 42 },
+]
+function buildNova() {
+  let t = {
+    id: 'nova',
+    name: 'Nova Spiral',
+    about: 'Ramps, tunnels, 360° loops and a spiral drop',
+    checkpoints: [0],
+    gaps: [],
+    barriers: [],
+    pads: [],
+    arches: [],
+    ramps: [],
+    tunnels: [],
+    walls: [],
+    loops: [],
+    twists: [],
+    resets: [],
+    slopePull: 14,
+    maxHeight: 40,
+    maxSpeed: 92,
+  }
+  // Road position and directions for every metre, with some spare road before the start and after the finish
+  let lead = 60
+  let spare = 170
+  let frames = []
+  let place = [0, 0, 0]
+  let yaw = 0
+  let slope = 0
+  let drifted = 0
+  let distance = -lead
+  let smooth = k => k * k * (3 - 2 * k)
+  // A change that builds up, holds and fades, so bends start and end gently
+  let hold = (k, e) => {
+    let area = k < e ? (k * k) / (2 * e) : k > 1 - e ? 1 - e - (1 - k) ** 2 / (2 * e) : k - e / 2
+    return area / (1 - e)
+  }
+  let lay = piece => {
+    let start = distance
+    let from = { yaw, slope, drifted }
+    let { length, turn = 0, twist = 0, drift = 0, loop, pitch = slope } = piece
+    for (let m = 0; m < length; m++) {
+      let k = (m + 0.5) / length
+      let now = {
+        yaw: from.yaw + turn * hold(k, 0.2),
+        pitch: from.slope + (pitch - from.slope) * smooth(Math.min(1, (m + 0.5) / Math.min(length, 70))) + (loop ? 360 * hold(k, 0.22) : 0),
+        roll: twist * smooth(k) + ((turn / length) * 25 * Math.min(1, k / 0.2, (1 - k) / 0.2)) / 0.8,
+      }
+      let [a, b, c] = [now.yaw, now.pitch, now.roll].map(d => (d * Math.PI) / 180)
+      let flat = [Math.sin(a), 0, -Math.cos(a)]
+      let side = [Math.cos(a), 0, Math.sin(a)]
+      let top = flat.map((v, i) => -v * Math.sin(b) + (i === 1 ? Math.cos(b) : 0))
+      let ahead = flat.map((v, i) => v * Math.cos(b) + (i === 1 ? Math.sin(b) : 0))
+      frames.push([
+        ...place,
+        ...side.map((v, i) => v * Math.cos(c) - top[i] * Math.sin(c)),
+        ...top.map((v, i) => v * Math.cos(c) + side[i] * Math.sin(c)),
+        ...ahead,
+      ])
+      let across = from.drifted + drift * smooth((m + 1) / length) - drifted
+      drifted += across
+      place = place.map((v, i) => v + ahead[i] + side[i] * across)
+    }
+    yaw = from.yaw + turn
+    slope = pitch
+    distance = start + length
+    return start
+  }
+  lay({ length: lead })
+  for (let piece of NOVA_PIECES) {
+    let start = lay(piece)
+    let { length, arch, checkpoint, ramp, gap, hole, tunnel, loop, twist } = piece
+    if (arch) {
+      t.arches.push(start + arch)
+    }
+    if (checkpoint) {
+      t.checkpoints.push(start + checkpoint)
+    }
+    for (let [s, ...rest] of piece.barriers || []) {
+      t.barriers.push([start + s, ...rest])
+      t.resets.push(start + s - 50)
+    }
+    for (let [s, lane] of piece.pads || []) {
+      t.pads.push([start + s, lane])
+    }
+    if (ramp) {
+      let [s, size, height, kick] = ramp
+      t.ramps.push({ start: start + s, end: start + s + size, height, kick })
+      t.gaps.push([start + s + size, start + s + size + gap])
+      t.resets.push(start + s - 45)
+    }
+    if (hole) {
+      t.gaps.push([start + hole[0], start + hole[0] + hole[1]])
+      t.resets.push(start + hole[0] - 50)
+    }
+    if (tunnel) {
+      let last = t.tunnels.at(-1)
+      if (last && last[1] === start) {
+        last[1] += length
+      } else {
+        t.tunnels.push([start, start + length])
+      }
+    }
+    if (loop) {
+      t.loops.push([start, start + length])
+    }
+    if (twist) {
+      t.twists.push([start, start + length])
+    }
+  }
+  t.length = distance
+  t.checkpoints.push(distance)
+  lay({ length: spare, pitch: 0 })
+  t.walls = [...t.tunnels, ...t.loops, ...t.twists]
+  // [position, right, up, ahead] at any distance, twelve numbers in one list
+  t.frame = s => {
+    let k = clamp(s + lead, 0, frames.length - 1.001)
+    let i = Math.floor(k)
+    k -= i
+    return frames[i].map((v, n) => v + (frames[i + 1][n] - v) * k)
+  }
+  t.point = (s, x = 0, y = 0) => {
+    let f = t.frame(s)
+    return [0, 1, 2].map(i => f[i] + f[i + 3] * x + f[i + 6] * y)
+  }
+  return t
+}
 var clamp = (t, e, n) => Math.min(n, Math.max(e, t))
+var nova = buildNova()
+var TRACKS = { orbital, nova }
+var trackById = id => (Object.hasOwn(TRACKS, id) ? TRACKS[id] : orbital)
+var track = trackById(localStorage.ionTrack)
+var trackSize = t => (t.length / 1000).toFixed(1) + ' km'
+var trackTitle = t => t.name + ' · ' + trackSize(t)
+// Orbital Drift keeps the name its best times were always saved under
+var bestKey = t => (t === orbital ? 'ionBest' : 'ionBest_' + t.id)
+// A ramp curves upwards from the road. The answers are its height here and how steep it is.
+function rampAt(s) {
+  let ramp = track.ramps.find(r => s >= r.start && s < r.end)
+  if (!ramp) {
+    return { height: 0, slope: 0 }
+  }
+  let size = ramp.end - ramp.start
+  let k = (s - ramp.start) / size
+  return { ramp, height: ramp.height * k * k, slope: (2 * ramp.height * k) / size }
+}
 function newShip(t = 0) {
   return {
     s: 0,
@@ -752,12 +1014,30 @@ function stepShip(t, e, n, i, r = () => {}) {
   }
   t.boost = Math.max(0, t.boost - n)
   let s = e.brake ? 16 : t.boost ? 76 : e.gas ? 58 : 40
+  if (track.slopePull) {
+    // Climbing costs speed and diving gains it
+    s = Math.max(14, s - track.frame(t.s)[10] * track.slopePull)
+  }
   t.v += clamp(s - t.v, -(e.brake ? 65 : 22) * n, (t.boost ? 75 : 30) * n)
   t.vx += (e.axis * (t.air ? 12 : 15) - t.vx) * (1 - Math.exp(-n * (t.air ? 7 : 13)))
   t.x += t.vx * n
   t.s += t.v * n
+  if (track.walls.some(([l, c]) => t.s >= l && t.s < c) && Math.abs(t.x) > 7.3 && Math.abs(t.x) < 9) {
+    t.x = Math.sign(t.x) * 7.3
+    t.vx = 0
+  }
+  let up = rampAt(t.s)
+  let lip = !t.air && track.ramps.find(l => t.s >= l.end && t.s - t.v * n < l.end)
   if (e.jump) {
     t.buffer = 0.13
+  }
+  if (lip || (up.ramp && t.buffer > 0 && !t.air)) {
+    // Leaving a ramp throws the ship. Jumping on the ramp itself adds a little more height.
+    t.vy = (lip || up.ramp).kick * clamp(t.v / 52, 0.82, 1.12) + (lip ? 0 : 2)
+    t.air = true
+    t.grace = 0
+    t.buffer = 0
+    r('launch')
   }
   if (t.buffer > 0 && (!t.air || t.grace > 0)) {
     t.vy = 14
@@ -767,23 +1047,26 @@ function stepShip(t, e, n, i, r = () => {}) {
     r('jump')
   }
   t.buffer -= n
-  let o = Math.abs(t.x) > 8.1 || GAPS.some(([l, c]) => t.s >= l && t.s < c)
+  let o = Math.abs(t.x) > 8.1 || track.gaps.some(([l, c]) => t.s >= l && t.s < c)
   if (o && !t.air) {
     t.air = true
     t.grace = 0.09
   }
   t.grace -= n
+  if (!t.air) {
+    t.y = up.height
+  }
   if (t.air) {
     t.vy -= n * 32
     t.y += t.vy * n
-    if (!o && t.y <= 0 && t.vy < 0 && t.y > -0.36) {
-      t.y = 0
+    if (!o && t.y <= up.height && t.vy < up.slope * t.v && t.y > up.height - 0.36) {
+      t.y = up.height
       t.vy = 0
       t.air = false
       r('land')
     }
   }
-  let a = BARRIERS.some(([l, c, u, d]) => Math.abs(t.s - l) < 2.45 && Math.abs(t.x - c) < u / 2 + 0.82 && t.y < d)
+  let a = track.barriers.some(([l, c, u, d]) => Math.abs(t.s - l) < 2.45 && Math.abs(t.x - c) < u / 2 + 0.82 && t.y < d)
   if (a || t.y < -3 || Math.abs(t.x) > 15) {
     t.crash = 0.85
     t.falls++
@@ -792,28 +1075,28 @@ function stepShip(t, e, n, i, r = () => {}) {
     return
   }
   if (!t.air) {
-    for (let [l, c] of BOOST_PADS) {
+    for (let [l, c] of track.pads) {
       if (t.lastPad !== l && Math.abs(t.s - l) < 5 && Math.abs(t.x - c) < 2.5) {
         t.lastPad = l
         t.boost = 1.1
         r('boost')
       }
     }
-    for (let [l] of [...GAPS, ...BARRIERS]) {
-      if (t.s >= l - 50 && t.s < l - 48) {
-        t.cp = Math.max(t.cp, l - 50)
+    for (let l of track.resets) {
+      if (t.s >= l && t.s < l + 2) {
+        t.cp = Math.max(t.cp, l)
       }
     }
-    for (let l of CHECKPOINTS) {
-      if (l > t.cp && l <= t.s && l < 3200) {
+    for (let l of track.checkpoints) {
+      if (l > t.cp && l <= t.s && l < track.length) {
         t.cp = l
         r('gate')
       }
     }
   }
-  if (t.s >= 3200) {
+  if (t.s >= track.length) {
     t.done = i
-    t.s = 3200
+    t.s = track.length
     r('finish')
   }
 }
@@ -835,7 +1118,7 @@ function createSoftwareRenderer(t) {
     }
   }
   function a(A, C, x = 0) {
-    return o(trackX(A) + C, trackY(A) + x, -A)
+    return o(...track.point(A, C, x))
   }
   function l(A, C, x, y = 1) {
     if (!C.some(M => !M)) {
@@ -877,9 +1160,8 @@ function createSoftwareRenderer(t) {
     e.fillStyle = y
     e.fillRect(A[0] - C, A[1] - C, C * 2, C * 2)
   }
-  let f = [...CHECKPOINTS.slice(1), 62, 305, 935, 1330, 1740, 2100, 2690]
   function h(A) {
-    let C = A === 3200 ? '#ffaf22' : '#27ecff'
+    let C = A === track.length ? '#ffaf22' : track === nova ? '#c77bff' : '#27ecff'
     for (let y of [-1, 1]) {
       let M = [a(A, y * 9, -1), a(A, y * 9, 5.5), a(A, y * 5, 9.4), a(A, 0, 9.4)]
       if (M.some(D => !D)) {
@@ -902,7 +1184,7 @@ function createSoftwareRenderer(t) {
       e.fillStyle = '#12172c'
       e.fillRect(x[0] - y * 4.9, x[1] - y * 0.7, y * 9.8, y * 1.4)
       e.fillStyle = 'white'
-      e.fillText(A === 3200 ? 'FINISH' : CHECKPOINTS.includes(A) ? 'CHECKPOINT' : 'ION RUSH', x[0], x[1])
+      e.fillText(A === track.length ? 'FINISH' : track.checkpoints.includes(A) ? 'CHECKPOINT' : 'ION RUSH', x[0], x[1])
     }
   }
   function p([A, C, x, y]) {
@@ -926,20 +1208,23 @@ function createSoftwareRenderer(t) {
   }
   function _(A) {
     let C = Math.floor((A - 6) / 3) * 3
+    let gates = [...track.checkpoints.slice(1), ...track.arches]
+    let purple = track === nova
+    let walls = purple ? track.tunnels : []
     for (let x = C + 255; x >= C; x -= 3) {
       let y = x + 3
       let M = x + 1.5
       e.globalAlpha = Math.max(0, Math.min(1, (A + 253 - x) / 115))
-      let P = GAPS.find(([D, L]) => D < y && L > x)
+      let P = track.gaps.find(([D, L]) => D < y && L > x)
       if (P) {
         if (Math.abs(P[1] - x) < 3) {
           u(a(P[1], -8), a(P[1], 8), '#22faff', 4)
         }
       } else {
-        c(x, y + 0.05, -8, 8, Math.abs(Math.floor(x / 12) % 2) ? '#1c294a' : '#223154')
+        c(x, y + 0.05, -8, 8, Math.abs(Math.floor(x / 12) % 2) ? (purple ? '#2a2046' : '#1c294a') : purple ? '#33274f' : '#223154')
         for (let k of [-1, 1]) {
-          c(x, y, k * 6.35, k * 7.65, '#632343')
-          c(x, y, k * 7.22, k * 8, '#ff253b')
+          c(x, y, k * 6.35, k * 7.65, purple ? '#4d2a74' : '#632343')
+          c(x, y, k * 7.22, k * 8, purple ? '#b04dff' : '#ff253b')
           c(x, y, k * 7.48, k * 7.69, '#fff5e4')
           c(x, y, k * 6.62, k * 6.69, '#ff9a87')
           if (Math.abs(x % 18) < 3) {
@@ -955,9 +1240,17 @@ function createSoftwareRenderer(t) {
         if (x % 6 < 3) {
           u(a(x, -7), a(x, 7), '#0c1933', 1.4)
         }
-        let D = BOOST_PADS.find(([k]) => Math.abs(k - M) < 5)
-        let L = GAPS.some(([k]) => k - M < 15 && k > M)
-        if (D || L) {
+        let D = track.pads.find(([k]) => Math.abs(k - M) < 5)
+        let L = track.gaps.some(([k]) => k - M < 15 && k > M)
+        let ramp = rampAt(M).ramp
+        if (ramp) {
+          // Each strip of a ramp is a little higher than the last
+          let [low, high] = [x, y].map(D => ramp.height * clamp((D - ramp.start) / (ramp.end - ramp.start), 0, 1) ** 2)
+          l(Math.floor(x / 3) % 2 ? '#ff951c' : '#b8560f', [a(x, -7.7, low), a(x, 7.7, low), a(y, 7.7, high), a(y, -7.7, high)])
+          if (y >= ramp.end) {
+            u(a(y, -7.7, high), a(y, 7.7, high), '#fff0c4', 4)
+          }
+        } else if (D || L) {
           let k = L ? 0 : D[1]
           let F = L ? 7 : 2.3
           c(x, y, k - F, k + F, L ? '#ff951cba' : '#00baffc9')
@@ -966,12 +1259,31 @@ function createSoftwareRenderer(t) {
           }
         }
       }
-      for (let D of f) {
+      if (walls.some(([D, L]) => M > D && M < L)) {
+        let D = [
+          [-9.1, -1],
+          [-9.7, 3.4],
+          [-7.4, 7.7],
+          [-3.1, 9.6],
+          [3.1, 9.6],
+          [7.4, 7.7],
+          [9.7, 3.4],
+          [9.1, -1],
+        ]
+        for (let L = 1; L < D.length; L++) {
+          let k = [a(x, ...D[L - 1]), a(x, ...D[L]), a(y, ...D[L]), a(y, ...D[L - 1])]
+          l(L % 2 ? '#1f1436' : '#281a44', k, '#3a2760')
+          if (Math.abs(x % 15) < 3) {
+            u(k[0], k[1], Math.abs(x % 45) < 3 ? '#ffa52e' : '#b45cff', Math.max(1, (s * 0.2) / (x - A + 9)))
+          }
+        }
+      }
+      for (let D of gates) {
         if (x <= D && y > D) {
           h(D)
         }
       }
-      for (let D of BARRIERS) {
+      for (let D of track.barriers) {
         if (x <= D[0] && y > D[0]) {
           p(D)
         }
@@ -1142,6 +1454,35 @@ function createSoftwareRenderer(t) {
       e.drawImage(F.material.map.image, P[0] - L * 1.5, P[1] - L * 3.35, L * 3, L * 0.56)
     }
   }
+  // Nova Spiral's sky: a glow on the horizon, stars and a planet, all far enough away to only turn with the camera
+  let stars = Array.from({ length: 260 }, (A, C) => {
+    let x = Math.sin(C * 127.1) * 2 - 1
+    let y = Math.cos(C * 311.7) * Math.PI * 2
+    return [Math.cos(y) * 1e5, (x - Math.trunc(x)) * 1e5, Math.sin(y) * 1e5]
+  })
+  function sky() {
+    let A = e.createLinearGradient(0, 0, 0, r)
+    A.addColorStop(0, '#160a26')
+    A.addColorStop(0.5, '#4d1c42')
+    A.addColorStop(1, '#1a0b2c')
+    e.fillStyle = A
+    e.fillRect(0, 0, i, r)
+    e.fillStyle = '#ffe9f4'
+    for (let C of stars) {
+      let x = o(...C)
+      if (x) {
+        e.fillRect(x[0], x[1], 1.6, 1.6)
+      }
+    }
+    d(o(0.42e5, 0.1e5, -0.9e5), r * 0.42, '#ffb060')
+    let C = o(-0.74e5, 0.3e5, -0.6e5)
+    if (C) {
+      e.fillStyle = '#b0533f'
+      e.beginPath()
+      e.arc(C[0], C[1], s * 0.24, 0, Math.PI * 2)
+      e.fill()
+    }
+  }
   function T(A) {
     for (let C = Math.floor(A / 12) + 26; C > Math.floor(A / 12); C--) {
       let x = C * 12
@@ -1190,7 +1531,11 @@ function createSoftwareRenderer(t) {
       n.multiplyMatrices(C.projectionMatrix, C.matrixWorldInverse)
       s = C.projectionMatrix.elements[5] * r * 0.5
       e.clearRect(0, 0, i, r)
-      T(y[M].s)
+      if (track === nova) {
+        sky()
+      } else {
+        T(y[M].s)
+      }
       _(y[M].s)
       let P = x
         .map((D, L) => L)
@@ -1579,24 +1924,152 @@ function addRoad(t, e, n, i, r, s, o) {
   a.setIndex(c)
   addMesh(t, a, o)
 }
-function createGraphics(t) {
-  let e = new THREE.Scene()
-  let n = new THREE.PerspectiveCamera(69, 1, 0.12, 550)
-  let i = document.createElement('canvas')
-  let r = {
-    alpha: true,
-    antialias: true,
-    powerPreference: 'high-performance',
+// Road surface, underside and tunnel lining of Nova Spiral
+function novaRoadTexture() {
+  let made = canvasTexture(1024, 1024, (t, e, n) => {
+    let i = t.createLinearGradient(0, 0, e, 0)
+    for (let [r, s] of [
+      [0, '#7a35b8'],
+      [0.05, '#452160'],
+      [0.13, '#1f1738'],
+      [0.5, '#342a52'],
+      [0.87, '#1f1738'],
+      [0.95, '#452160'],
+      [1, '#7a35b8'],
+    ]) {
+      i.addColorStop(r, s)
+    }
+    t.fillStyle = i
+    t.fillRect(0, 0, e, n)
+    for (let r = 0; r < 4500; r++) {
+      t.fillStyle = 'rgba(230,190,255,' + Math.random() * 0.06 + ')'
+      t.fillRect(Math.random() * e, Math.random() * n, 1, Math.random() * 115)
+    }
+    for (let r = 0; r < 4; r++) {
+      for (let s = 0; s < 4; s++) {
+        t.strokeStyle = '#120b24'
+        t.lineWidth = 5
+        t.strokeRect(r * 256, s * 256, 256, 256)
+        t.strokeStyle = '#a58ad055'
+        t.lineWidth = 2
+        t.strokeRect(r * 256 + 7, s * 256 + 6, 242, 243)
+      }
+    }
+    t.shadowColor = '#ff9a3d'
+    t.shadowBlur = 16
+    t.fillStyle = '#ffe3bd'
+    for (let r of [256, 512, 768]) {
+      t.fillRect(r - 3, 60, 6, 157)
+      t.fillRect(r - 3, 572, 6, 157)
+    }
+    t.shadowColor = '#a646ff'
+    t.shadowBlur = 30
+    t.fillStyle = '#c17bff'
+    t.fillRect(50, 0, 7, n)
+    t.fillRect(e - 57, 0, 7, n)
+  })
+  made.wrapT = THREE.RepeatWrapping
+  made.anisotropy = 8
+  return made
+}
+function deckTexture() {
+  let made = canvasTexture(512, 512, (t, e, n) => {
+    let i = t.createLinearGradient(0, 0, e, 0)
+    for (let [r, s] of [
+      [0, '#5b3483'],
+      [0.2, '#3a2258'],
+      [0.35, '#1d1230'],
+      [0.5, '#2a1b40'],
+      [0.65, '#1d1230'],
+      [0.8, '#3a2258'],
+      [1, '#5b3483'],
+    ]) {
+      i.addColorStop(r, s)
+    }
+    t.fillStyle = i
+    t.fillRect(0, 0, e, n)
+    t.strokeStyle = '#0d0718'
+    t.lineWidth = 6
+    for (let r = 0; r < 4; r++) {
+      t.strokeRect(-9, r * 128, e + 18, 128)
+    }
+    t.shadowColor = '#b14dff'
+    t.shadowBlur = 16
+    t.fillStyle = '#dfb3ff'
+    for (let r of [0.15, 0.85]) {
+      t.fillRect(e * r - 3, 0, 6, n)
+    }
+  })
+  made.wrapT = THREE.RepeatWrapping
+  return made
+}
+function tunnelTexture() {
+  let made = canvasTexture(1024, 512, (t, e, n) => {
+    t.fillStyle = '#1c1130'
+    t.fillRect(0, 0, e, n)
+    for (let r = 0; r < 14; r++) {
+      for (let s = 0; s < 4; s++) {
+        t.fillStyle = ['#241740', '#2b1c4b', '#20143a'][(r * 5 + s * 3) % 3]
+        t.fillRect((r * e) / 14 + 3, s * 128 + 3, e / 14 - 6, 122)
+      }
+    }
+    for (let [r, color, wide] of [
+      [0.1, '#ff9d45', 10],
+      [0.9, '#ff9d45', 10],
+      [0.285, '#a24dff', 7],
+      [0.715, '#a24dff', 7],
+      [0.5, '#fff1df', 16],
+    ]) {
+      t.shadowColor = color
+      t.shadowBlur = 34
+      t.fillStyle = color
+      t.fillRect(e * r - wide / 2, r === 0.5 ? 60 : 0, wide, r === 0.5 ? 290 : n)
+      t.shadowBlur = 0
+      t.fillStyle = '#fff6e8'
+      t.fillRect(e * r - wide / 6, r === 0.5 ? 60 : 0, wide / 3, r === 0.5 ? 290 : n)
+    }
+  })
+  made.wrapT = THREE.RepeatWrapping
+  made.anisotropy = 8
+  return made
+}
+function buildArch(k, M) {
+  let P = new THREE.Group()
+  let D = flatMaterial(1514548)
+  let L = flatMaterial(M)
+  for (let V of [-1, 1]) {
+    for (let [O, j, ee, te] of [
+      [9, 2.5, 7, 0],
+      [7, 7.4, 5.85, (V * PI) / 4],
+    ]) {
+      addMesh(P, new THREE.BoxGeometry(1.34, ee, 1.65), D, O * V, j, 0).rotation.z = te
+      addMesh(P, new THREE.BoxGeometry(0.26, ee, 0.1), L, O * V, j, 0.85).rotation.z = te
+    }
+    addGlow(P, V * 9, 4, 1, 5, 9, M, 0.42)
   }
-  let s = i.getContext('webgl2', r)
-  let o = s
-    ? new THREE.WebGLRenderer({
-        ...r,
-        canvas: i,
-        context: s,
-      })
-    : createSoftwareRenderer(i)
-  t.appendChild(o.domElement)
+  addMesh(P, new THREE.BoxGeometry(10.5, 1.4, 1.65), D, 0, 9.38)
+  addMesh(P, new THREE.BoxGeometry(10.4, 0.18, 0.1), L, 0, 8.81, 0.85)
+  let F = canvasTexture(768, 90, V => {
+    V.font = 'italic 900 73px sans-serif'
+    V.fillStyle = 'white'
+    V.textAlign = 'center'
+    V.fillText(k, 384, 70)
+  })
+  addMesh(
+    P,
+    new THREE.PlaneGeometry(9.6, 1.12),
+    flatMaterial(16777215, {
+      map: F,
+      transparent: true,
+    }),
+    0,
+    9.5,
+    0.88,
+  )
+  return P
+}
+function buildOrbitalScene() {
+  let e = new THREE.Scene()
   e.fog = new THREE.FogExp2(7431356, 0.0055)
   e.add(new THREE.HemisphereLight(16184319, 7046123, 1.8))
   let a = new THREE.DirectionalLight(16768974, 2.35)
@@ -1641,7 +2114,7 @@ function createGraphics(t) {
     p.get(ee)[j ? 1 : 0].push([te.matrix, new THREE.Color(F)])
   }
   let b = -45
-  for (let [y, M] of [...GAPS, [3350, 3350]]) {
+  for (let [y, M] of [...orbital.gaps, [3350, 3350]]) {
     addRoad(e, b, y, 0, 16, 0, c)
     for (let P = b; P < y; P += 6) {
       let D = Math.min(6, y - P)
@@ -1666,10 +2139,10 @@ function createGraphics(t) {
     }
     b = M
   }
-  for (let [y, M] of BOOST_PADS) {
+  for (let [y, M] of orbital.pads) {
     addRoad(e, y - 5, y + 5, M, 4.8, 0.045, u)
   }
-  for (let [y, M, P, D] of BARRIERS) {
+  for (let [y, M, P, D] of orbital.barriers) {
     S(y, M, D / 2, P, D, 2.8, 5509153)
     for (let L = 0; L < Math.round(P / 3); L++) {
       addMesh(
@@ -1686,43 +2159,11 @@ function createGraphics(t) {
       addGlow(e, trackX(y) + M + (L * P) / 2, trackY(y) + D, -y + 1.5, 5, 3, 16722437)
     }
   }
-  for (let y of [...CHECKPOINTS.slice(1), 62, 305, 935, 1330, 1740, 2100, 2690]) {
-    let M = y === 3200 ? 16759345 : 3136767
-    let P = new THREE.Group()
+  for (let y of [...orbital.checkpoints.slice(1), ...orbital.arches]) {
+    let k = y === 3200 ? 'FINISH' : y === 62 ? 'ORBITAL DRIFT' : orbital.checkpoints.includes(y) ? 'CHECKPOINT' : 'ION RUSH'
+    let P = buildArch(k, y === 3200 ? 16759345 : 3136767)
     e.add(P)
     P.position.set(trackX(y), trackY(y), -y)
-    let D = flatMaterial(1514548)
-    let L = flatMaterial(M)
-    for (let V of [-1, 1]) {
-      for (let [O, j, ee, te] of [
-        [9, 2.5, 7, 0],
-        [7, 7.4, 5.85, (V * PI) / 4],
-      ]) {
-        addMesh(P, new THREE.BoxGeometry(1.34, ee, 1.65), D, O * V, j, 0).rotation.z = te
-        addMesh(P, new THREE.BoxGeometry(0.26, ee, 0.1), L, O * V, j, 0.85).rotation.z = te
-      }
-      addGlow(P, V * 9, 4, 1, 5, 9, M, 0.42)
-    }
-    addMesh(P, new THREE.BoxGeometry(10.5, 1.4, 1.65), D, 0, 9.38)
-    addMesh(P, new THREE.BoxGeometry(10.4, 0.18, 0.1), L, 0, 8.81, 0.85)
-    let k = y === 3200 ? 'FINISH' : y === 62 ? 'ORBITAL DRIFT' : CHECKPOINTS.includes(y) ? 'CHECKPOINT' : 'ION RUSH'
-    let F = canvasTexture(768, 90, V => {
-      V.font = 'italic 900 73px sans-serif'
-      V.fillStyle = 'white'
-      V.textAlign = 'center'
-      V.fillText(k, 384, 70)
-    })
-    addMesh(
-      P,
-      new THREE.PlaneGeometry(9.6, 1.12),
-      flatMaterial(16777215, {
-        map: F,
-        transparent: true,
-      }),
-      0,
-      9.5,
-      0.88,
-    )
   }
   for (let y = 0; y < 1000; y++) {
     let M = v() * 3400
@@ -1768,6 +2209,626 @@ function createGraphics(t) {
       })
     })
   }
+  return { scene: e, batches: h }
+}
+
+// ---------- Nova Spiral scenery ----------
+// Stands an object on the road: x across, y above, facing back towards the driver
+function standOnRoad(t, s, x = 0, y = 0) {
+  let f = track.frame(s)
+  t.position.set(...track.point(s, x, y))
+  t.quaternion.setFromRotationMatrix(
+    new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(f[3], f[4], f[5]),
+      new THREE.Vector3(f[6], f[7], f[8]),
+      new THREE.Vector3(-f[9], -f[10], -f[11]),
+    ),
+  )
+  return t
+}
+// Pulls a cross-section along the road. outline(s) lists [x, y] corners from left to right.
+function sweepRoad(scene, from, to, outline, material, tile = 16) {
+  for (let start = from; start < to; start += 120) {
+    let end = Math.min(to, start + 120)
+    let steps = Math.max(1, Math.ceil(end - start))
+    let points = []
+    let uvs = []
+    let faces = []
+    for (let i = 0; i <= steps; i++) {
+      let s = start + ((end - start) * i) / steps
+      let corners = outline(s)
+      let f = track.frame(s)
+      corners.forEach(([x, y], n) => {
+        points.push(f[0] + f[3] * x + f[6] * y, f[1] + f[4] * x + f[7] * y, f[2] + f[5] * x + f[8] * y)
+        uvs.push(n / (corners.length - 1), (s - from) / tile)
+        if (i && n) {
+          let b = i * corners.length + n
+          let a = b - corners.length
+          faces.push(a - 1, a, b - 1, b - 1, a, b)
+        }
+      })
+    }
+    let shape = new THREE.BufferGeometry()
+    shape.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    shape.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+    shape.setIndex(faces)
+    addMesh(scene, shape, material)
+  }
+}
+function buildNovaSky(renderer) {
+  let sky = new THREE.Group()
+  let sun = new THREE.Vector3(0.42, 0.1, -0.9).normalize()
+  let add = (shape, material, order) => {
+    let mesh = addMesh(sky, shape, material)
+    mesh.renderOrder = order
+    mesh.frustumCulled = false
+    return mesh
+  }
+  let quiet = { depthTest: false, depthWrite: false, fog: false }
+  // The nebula is painted once onto the inside of a cube, so it costs nothing while racing
+  let cube = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType })
+  let painting = new THREE.Scene()
+  addMesh(
+    painting,
+    new THREE.BoxGeometry(2, 2, 2),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: { sun: { value: sun } },
+      vertexShader:
+        'varying vec3 dir; void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `
+        varying vec3 dir;
+        uniform vec3 sun;
+        float hash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float noise(vec3 x) {
+          vec3 i = floor(x), f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+            mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }
+        float cloud(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }
+        void main() {
+          vec3 d = normalize(dir);
+          float warp = cloud(d * 2.4 + 3.0);
+          float gas = cloud(d * 3.1 + warp * 2.6);
+          float veil = cloud(d * 5.0 - warp * 3.0 + 11.0);
+          float glow = max(dot(d, sun), 0.0);
+          vec3 color = mix(vec3(0.012, 0.008, 0.045), vec3(0.045, 0.012, 0.07), smoothstep(-0.6, 0.5, d.y));
+          color += vec3(0.50, 0.07, 0.24) * pow(smoothstep(0.40, 0.88, gas), 1.6) * 0.85;
+          color += vec3(0.03, 0.22, 0.30) * pow(smoothstep(0.42, 0.85, veil), 1.6) * 1.1;
+          color += vec3(0.75, 0.25, 0.06) * exp(-abs(d.y + (warp - 0.5) * 0.3) * 6.5) * (0.22 + 0.6 * glow * glow);
+          color += vec3(1.0, 0.45, 0.14) * pow(glow, 7.0) * 0.55 + vec3(1.0, 0.75, 0.45) * pow(glow, 60.0);
+          color *= 0.72 + 0.5 * veil;
+          gl_FragColor = vec4(color, 1.0);
+        }`,
+    }),
+  )
+  new THREE.CubeCamera(0.1, 10, cube).update(renderer, painting)
+
+  let spots = []
+  let tints = []
+  for (let i = 0; i < 2600; i++) {
+    let high = Math.random() * 2 - 1
+    let turn = Math.random() * PI * 2
+    let wide = Math.sqrt(1 - high * high)
+    spots.push(wide * Math.cos(turn) * 400, high * 400, wide * Math.sin(turn) * 400)
+    let light = 0.25 + Math.random() ** 5 * 0.75
+    tints.push(light, light * (0.8 + Math.random() * 0.2), light)
+  }
+  let field = new THREE.BufferGeometry()
+  field.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3))
+  field.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3))
+  let stars = new THREE.Points(
+    field,
+    new THREE.PointsMaterial({ size: 2, sizeAttenuation: false, vertexColors: true, blending: THREE.AdditiveBlending, ...quiet }),
+  )
+  stars.renderOrder = -9
+  stars.frustumCulled = false
+  sky.add(stars)
+
+  let glow = addGlow(sky, sun.x * 400, sun.y * 400, sun.z * 400, 230, 230, 16756064, 0.9)
+  let core = addGlow(sky, sun.x * 400, sun.y * 400, sun.z * 400, 74, 74, 16777215, 1)
+  for (let light of [glow, core]) {
+    Object.assign(light.material, quiet)
+    light.renderOrder = -8
+  }
+
+  let world = new THREE.Vector3(-0.74, 0.3, -0.6).normalize().multiplyScalar(400)
+  let pole = new THREE.Vector3(0.34, 0.88, 0.32).normalize()
+  let rings = half => {
+    // Half of the ring passes behind the planet and half in front of it
+    let mesh = add(
+      new THREE.RingGeometry(128, 216, 128, 1, 0, PI),
+      new THREE.ShaderMaterial({
+        ...quiet,
+        transparent: true,
+        side: THREE.DoubleSide,
+        vertexShader:
+          'varying float r; void main() { r = length(position.xy); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `varying float r;
+          void main() {
+            float k = (r - 128.0) / 88.0;
+            float bands = 0.55 + 0.25 * sin(k * 70.0) + 0.2 * sin(k * 190.0 + 1.0);
+            float a = bands * smoothstep(0.0, 0.06, k) * smoothstep(1.0, 0.86, k) * (1.0 - 0.85 * smoothstep(0.03, 0.0, abs(k - 0.62)));
+            gl_FragColor = vec4(mix(vec3(1.0, 0.62, 0.36), vec3(0.75, 0.42, 0.85), k), a * 0.8);
+          }`,
+      }),
+      half ? -4 : -6,
+    )
+    mesh.position.copy(world)
+    let towards = world.clone().negate()
+    let front = towards.sub(pole.clone().multiplyScalar(towards.dot(pole))).normalize()
+    if (!half) {
+      front.negate()
+    }
+    let side = new THREE.Vector3().crossVectors(front, pole)
+    mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, front, side.clone().cross(front)))
+  }
+  rings(0)
+  let planet = add(
+    new THREE.SphereGeometry(96, 64, 48),
+    new THREE.ShaderMaterial({
+      ...quiet,
+      uniforms: {
+        sun: { value: new THREE.Vector3(0.95, 0.25, 0.25).normalize() },
+        pole: { value: pole },
+        seen: { value: world.clone().normalize() },
+      },
+      vertexShader:
+        'varying vec3 n; void main() { n = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 n;
+        uniform vec3 sun, pole, seen;
+        void main() {
+          vec3 m = normalize(n);
+          float lat = dot(m, pole);
+          float wave = sin(lat * 26.0 + sin(m.x * 7.0 + lat * 15.0) * 0.6) * 0.5 + 0.5;
+          float fine = sin(lat * 71.0 + sin(m.z * 11.0) * 0.8) * 0.5 + 0.5;
+          vec3 color = mix(vec3(0.45, 0.12, 0.20), vec3(1.0, 0.55, 0.28), wave * 0.75 + fine * 0.25);
+          float day = smoothstep(-0.25, 0.75, dot(m, sun));
+          float rim = pow(1.0 - abs(dot(m, seen)), 3.0);
+          gl_FragColor = vec4(color * (0.04 + day * 0.95) + vec3(1.0, 0.45, 0.35) * rim * (0.12 + day * 0.7), 1.0);
+        }`,
+    }),
+    -5,
+  )
+  planet.position.copy(world)
+  rings(1)
+  return { sky, background: cube.texture, sun }
+}
+function buildNovaScene(renderer) {
+  let scene = new THREE.Scene()
+  scene.fog = new THREE.FogExp2(0x7a3555, 0.0046)
+  scene.add(new THREE.HemisphereLight(0xffe6d8, 0x7a5a9c, 2))
+  let sunlight = new THREE.DirectionalLight(0xffd9a8, 2.4)
+  scene.add(sunlight)
+  // Follows the camera, so the ship stays lit when the road is upside down
+  let lamp = new THREE.DirectionalLight(0xc9b0ff, 1.7)
+  scene.add(lamp, lamp.target)
+  let sky
+  if (renderer) {
+    let made = buildNovaSky(renderer)
+    // Drawn on its own before the track, so nothing in it can show through a wall
+    sky = new THREE.Scene()
+    sky.background = made.background
+    sky.add(made.sky)
+    sunlight.position.copy(made.sun)
+  }
+
+  let road = flatMaterial(16777215, { map: novaRoadTexture() })
+  let boost = flatMaterial(16777215, { map: padTexture('#00deff'), transparent: true })
+  let gold = flatMaterial(16777215, { map: padTexture('#ff9b00'), transparent: true })
+  let hazard = flatMaterial(16777215, { map: padTexture('#ff412c', 'hazard') })
+  gold.map.wrapT = boost.map.wrapT = THREE.RepeatWrapping
+  let both = { side: THREE.DoubleSide }
+  let deck = flatMaterial(16777215, { map: deckTexture(), ...both })
+  let shell = flatMaterial(16777215, { map: tunnelTexture(), ...both })
+  let violet = flatMaterial(0xb45cff, both)
+  let pale = flatMaterial(0xf3dcff, both)
+  let amber = flatMaterial(0xffa52e, both)
+  let dark = flatMaterial(0x1b1030, both)
+  let glass = flatMaterial(0x9a4dff, { ...both, transparent: true, opacity: 0.26, depthWrite: false, blending: THREE.AdditiveBlending })
+
+  // Boxes, rocks and crystals are collected here and drawn in batches, one set per 120 m of road
+  let shapes = [new THREE.BoxGeometry(), new THREE.DodecahedronGeometry(1), new THREE.ConeGeometry(1, 1, 5)]
+  let groups = new Map()
+  let put = (s, kind, object, color) => {
+    let key = Math.floor(s / 120)
+    if (!groups.has(key)) {
+      groups.set(
+        key,
+        shapes.map(() => []),
+      )
+    }
+    object.updateMatrix()
+    groups.get(key)[kind].push([object.matrix.clone(), new THREE.Color(color)])
+  }
+  let block = (s, x, y, wide, high, long, color) => {
+    let box = standOnRoad(new THREE.Object3D(), s, x, y)
+    box.scale.set(wide, high, long)
+    put(s, 0, box, color)
+  }
+  let glowAt = (s, x, y, size, color, power) => addGlow(scene, ...track.point(s, x, y), size, size, color, power)
+
+  // Road
+  let deckOutline = [
+    [-8, -0.05],
+    [-8.4, -0.15],
+    [-8.4, -1],
+    [-6, -1.9],
+    [6, -1.9],
+    [8.4, -1],
+    [8.4, -0.15],
+    [8, -0.05],
+  ]
+  let from = -45
+  for (let [edge, next] of [...track.gaps, [track.length + 130, 0]]) {
+    sweepRoad(
+      scene,
+      from,
+      edge,
+      () => [
+        [-8, 0],
+        [-4, 0],
+        [0, 0],
+        [4, 0],
+        [8, 0],
+      ],
+      road,
+    )
+    sweepRoad(scene, from, edge, () => deckOutline, deck)
+    for (let side of [-1, 1]) {
+      sweepRoad(
+        scene,
+        from,
+        edge,
+        () =>
+          [
+            [7.75, 0],
+            [7.8, 0.26],
+            [8.15, 0.26],
+            [8.2, -0.1],
+          ].map(([x, y]) => [x * side, y]),
+        violet,
+      )
+      sweepRoad(
+        scene,
+        from,
+        edge,
+        () =>
+          [
+            [7.88, 0.275],
+            [8.04, 0.275],
+          ].map(([x, y]) => [x * side, y]),
+        pale,
+      )
+    }
+    if (next) {
+      // Both sides of a gap
+      for (let side of [-1, 1]) {
+        let lift = track.ramps.find(r => r.end === edge)?.height || 0
+        block(edge, side * 8.1, lift + 1.6, 0.24, 3.2, 0.3, 0xff9b22)
+        glowAt(edge, side * 8.1, lift + 3.2, 4, 0xffac44)
+      }
+      block(next, 0, -0.25, 16, 0.4, 0.25, 0x40efff)
+      from = next
+    }
+  }
+  for (let s = -30; s < track.length + 100; s += 24) {
+    if (track.gaps.some(([a, b]) => s > a - 2 && s < b + 2) || track.tunnels.some(([a, b]) => s >= a && s <= b)) {
+      continue
+    }
+    for (let side of [-1, 1]) {
+      block(s, side * 8.5, 0.5, 0.34, 1.6, 0.7, 0x2a1840)
+      block(s, side * 8.5, 1.32, 0.38, 0.3, 0.76, 0xffc46b)
+    }
+  }
+  for (let [s, lane] of track.pads) {
+    sweepRoad(
+      scene,
+      s - 5,
+      s + 5,
+      () => [
+        [lane - 2.4, 0.05],
+        [lane + 2.4, 0.05],
+      ],
+      boost,
+      10,
+    )
+  }
+  for (let [edge] of track.gaps) {
+    if (!track.ramps.some(r => r.end === edge)) {
+      sweepRoad(
+        scene,
+        edge - 14,
+        edge,
+        () => [
+          [-7.7, 0.05],
+          [7.7, 0.05],
+        ],
+        gold,
+        14,
+      )
+    }
+  }
+
+  // Ramps, each with a ring to fly through
+  for (let { start, end, height, kick } of track.ramps) {
+    let rise = s => height * ((s - start) / (end - start)) ** 2
+    sweepRoad(
+      scene,
+      start,
+      end,
+      s => [
+        [-7.7, rise(s) + 0.05],
+        [7.7, rise(s) + 0.05],
+      ],
+      gold,
+      9,
+    )
+    for (let side of [-1, 1]) {
+      sweepRoad(
+        scene,
+        start,
+        end,
+        s => [
+          [side * 7.7, 0],
+          [side * 7.7, rise(s) + 0.05],
+        ],
+        dark,
+      )
+      sweepRoad(
+        scene,
+        start,
+        end,
+        s => [
+          [side * 7.72, rise(s) - 0.16],
+          [side * 7.72, rise(s) + 0.07],
+        ],
+        amber,
+      )
+      sweepRoad(
+        scene,
+        start - 60,
+        start,
+        () => [
+          [side * 6.1, 0.04],
+          [side * 6.6, 0.04],
+        ],
+        amber,
+      )
+    }
+    let back = standOnRoad(new THREE.Object3D(), end, 0, height / 2)
+    back.scale.set(15.4, height, 0.1)
+    put(end, 0, back, 0x1b1030)
+    let lift = kick * 1.1
+    let ring = addMesh(scene, new THREE.TorusGeometry(8.5, 0.32, 10, 56), amber)
+    let top = end + (lift / 32) * 58
+    standOnRoad(ring, top, 0, height + (lift * lift) / 64 + 0.8)
+    let halo = addMesh(
+      scene,
+      new THREE.TorusGeometry(8.5, 1.1, 10, 56),
+      flatMaterial(0xff7a1e, { transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }),
+    )
+    halo.position.copy(ring.position)
+    halo.quaternion.copy(ring.quaternion)
+  }
+
+  // Loops and the twist have side walls and lights under the road
+  for (let [a, b] of [...track.loops, ...track.twists]) {
+    for (let side of [-1, 1]) {
+      sweepRoad(
+        scene,
+        a,
+        b,
+        () => [
+          [side * 8.2, 0.2],
+          [side * 8.7, 1.9],
+        ],
+        glass,
+      )
+      sweepRoad(
+        scene,
+        a,
+        b,
+        () => [
+          [side * 8.6, 1.85],
+          [side * 8.85, 2.1],
+        ],
+        pale,
+      )
+    }
+    for (let s = a + 4; s < b; s += 8) {
+      block(s, 0, -1.95, 11, 0.12, 0.5, 0xffa040)
+    }
+  }
+
+  // Tunnels
+  let arch = [
+    [-9.1, -1.2],
+    [-9.7, 3.4],
+    [-7.4, 7.7],
+    [-3.1, 9.6],
+    [3.1, 9.6],
+    [7.4, 7.7],
+    [9.7, 3.4],
+    [9.1, -1.2],
+  ]
+  let resize = (k, up = 0) => arch.map(([x, y]) => [x * k, y * k + up])
+  for (let [a, b] of track.tunnels) {
+    sweepRoad(scene, a, b, () => arch, shell)
+    for (let s = a + 16; s < b - 4; s += 16) {
+      sweepRoad(scene, s, s + 0.7, () => resize(0.965, 0.1), Math.round((s - a) / 16) % 3 ? violet : amber)
+    }
+    for (let end of [a, b]) {
+      let out = end === a ? -1 : 1
+      let [near, far] = [end, end + out * 2.4].sort((x, y) => x - y)
+      sweepRoad(scene, near, far, () => resize(1.22, -0.5), dark)
+      sweepRoad(scene, near, far, () => resize(1.0), dark)
+      // The face of the entrance, then its light
+      for (let [inner, outer, material, lift] of [
+        [1, 1.22, dark, 0],
+        [1.02, 1.07, amber, 0.05],
+      ]) {
+        let points = []
+        let s = end + out * (2.4 + lift)
+        let faces = []
+        let outside = resize(outer, outer > 1.2 ? -0.5 : 0)
+        resize(inner).forEach(([x, y], i) => {
+          points.push(...track.point(s, x, y), ...track.point(s, ...outside[i]))
+          if (i) {
+            faces.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1)
+          }
+        })
+        let face = new THREE.BufferGeometry()
+        face.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+        face.setIndex(faces)
+        addMesh(scene, face, material)
+      }
+    }
+  }
+
+  for (let [s, lane, wide, high] of track.barriers) {
+    block(s, lane, high / 2, wide, high, 2.8, 0x540f21)
+    block(s, lane, high, wide + 0.1, 0.13, 3, 0xff4d31)
+    let count = Math.round(wide / 3)
+    for (let i = 0; i < count; i++) {
+      let panel = addMesh(scene, new THREE.PlaneGeometry(wide / count, high), hazard)
+      standOnRoad(panel, s - 1.42, lane - wide / 2 + (wide / count) * (i + 0.5), high / 2)
+    }
+    for (let side of [-1, 1]) {
+      glowAt(s - 1.5, lane + (side * wide) / 2, high, 4, 0xff2b05)
+    }
+  }
+  for (let s of [...track.checkpoints.slice(1), ...track.arches]) {
+    let finish = s === track.length
+    let name = finish ? 'FINISH' : track.arches.includes(s) ? track.name.toUpperCase() : 'CHECKPOINT'
+    let gate = buildArch(name, finish ? 0xffba31 : 0xc77bff)
+    standOnRoad(gate, s)
+    scene.add(gate)
+  }
+
+  // Everything around the road keeps clear of it, above and below
+  let spots = []
+  for (let s = -45; s < track.length + 130; s += 6) {
+    spots.push([s, ...track.frame(s)])
+  }
+  let seed = 23
+  let random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  let clear = (x, y, z, room) => spots.every(p => Math.hypot(p[1] - x, p[2] - y, p[3] - z) > room)
+  let clearBelow = (x, top, z, room) => spots.every(p => p[2] > top + 14 || Math.hypot(p[1] - x, p[3] - z) > room)
+  let upright = (x, y, z, wide, high, long, turn = 0) => {
+    let o = new THREE.Object3D()
+    o.position.set(x, y, z)
+    o.scale.set(wide, high, long)
+    o.rotation.y = turn
+    return o
+  }
+  for (let i = 0; i < 1500; i++) {
+    let s = random() * (track.length + 100)
+    let f = track.frame(s)
+    let size = Math.hypot(f[3], f[5]) || 1
+    let out = (random() < 0.5 ? -1 : 1) * (30 + random() ** 1.4 * 190)
+    let x = f[0] + (f[3] / size) * out
+    let z = f[2] + (f[5] / size) * out
+    if (i % 5) {
+      let y = f[1] + random() * 150 - 85
+      let r = 0.7 + random() ** 4 * 13
+      if (clear(x, y, z, r + 19)) {
+        let rock = upright(x, y, z, r, r * 0.74, r * 0.86)
+        rock.rotation.set(random() * 6, random() * 6, random() * 6)
+        put(s, 1, rock, [0x6a4058, 0x53375f, 0x7d4a4c][i % 3])
+      }
+    } else {
+      let top = f[1] + random() * 70 - 45
+      let wide = 4 + random() * 8
+      if (!clearBelow(x, top, z, wide * 0.8 + 17)) {
+        continue
+      }
+      let turn = random() * 3
+      if (i % 10) {
+        put(s, 0, upright(x, top - 75, z, wide, 150, wide, turn), 0x24142f)
+        put(s, 0, upright(x, top + 2, z, wide * 0.6, 8, wide * 0.6, turn), 0x38203f)
+        put(s, 0, upright(x, top + 10, z, 0.35, 14, 0.35), 0xff8a3c)
+        for (let n = 0; n < 7; n++) {
+          put(s, 0, upright(x, top - 4 - n * 5, z, wide + 0.15, 0.4, wide + 0.15, turn), n % 2 ? 0x7b3cc4 : 0xffb45e)
+        }
+      } else {
+        // Crystal spires
+        for (let n = 0; n < 4; n++) {
+          let tall = (n ? 18 : 44) + random() * 16
+          let spire = upright(
+            x + (n ? random() * 12 - 6 : 0),
+            top - 14,
+            z + (n ? random() * 12 - 6 : 0),
+            wide * (n ? 0.3 : 0.55),
+            tall,
+            wide * (n ? 0.3 : 0.55),
+            turn + n,
+          )
+          spire.rotation.x = n ? random() * 0.5 - 0.25 : 0
+          put(s, 2, spire, n % 2 ? 0xc45cff : 0x7f3fe0)
+        }
+        put(s, 1, upright(x, top - 34, z, wide * 1.5, wide * 1.2, wide * 1.5, turn), 0x4a2c52)
+      }
+    }
+  }
+  // Legs under the road
+  for (let s = 20; s < track.length; s += 60) {
+    let f = track.frame(s)
+    let inside = [...track.loops, ...track.twists, ...track.gaps].some(([a, b]) => s > a - 12 && s < b + 12)
+    if (!inside && spots.every(p => Math.abs(p[0] - s) < 60 || p[2] > f[1] || Math.hypot(p[1] - f[0], p[3] - f[2]) > 22)) {
+      let turn = Math.atan2(-f[9], -f[11])
+      put(s, 0, upright(f[0], f[1] - 72, f[2], 3.4, 140, 2, turn), 0x21122e)
+      put(s, 0, upright(f[0], f[1] - 42, f[2], 0.5, 76, 2.2, turn), 0xa14cff)
+      put(s, 0, upright(f[0], f[1] - 4, f[2], 9, 3, 3, turn), 0x2c1a3c)
+    }
+  }
+
+  let batches = []
+  for (let [key, sets] of groups) {
+    sets.forEach((set, kind) => {
+      if (!set.length) {
+        return
+      }
+      let batch = new THREE.InstancedMesh(
+        shapes[kind],
+        kind
+          ? new THREE.MeshStandardMaterial({ flatShading: true, roughness: kind === 2 ? 0.35 : 1, emissive: kind === 2 ? 0x2a0a55 : 0 })
+          : flatMaterial(16777215),
+        set.length,
+      )
+      set.forEach(([matrix, color], i) => {
+        batch.setMatrixAt(i, matrix)
+        batch.setColorAt(i, color)
+      })
+      scene.add(batch)
+      batches.push({ middle: new THREE.Vector3(...track.point(key * 120 + 60)), batch })
+    })
+  }
+  return { scene, batches, sky, lamp }
+}
+
+// ---------- Camera and drawing ----------
+function createGraphics(t) {
+  let scenes = {}
+  let world
+  let e
+  let n = new THREE.PerspectiveCamera(69, 1, 0.12, 550)
+  let i = document.createElement('canvas')
+  let r = {
+    alpha: true,
+    antialias: true,
+    powerPreference: 'high-performance',
+  }
+  let s = i.getContext('webgl2', r)
+  let o = s
+    ? new THREE.WebGLRenderer({
+        ...r,
+        canvas: i,
+        context: s,
+      })
+    : createSoftwareRenderer(i)
+  t.appendChild(o.domElement)
   let E = []
   let T
   function A() {
@@ -1782,7 +2843,7 @@ function createGraphics(t) {
   function C(y, M) {
     A()
     for (let P of E) {
-      e.remove(P.body)
+      P.body.removeFromParent()
       P.body.traverse(D => {
         if (D.isMesh) {
           D.geometry.dispose()
@@ -1794,6 +2855,9 @@ function createGraphics(t) {
       })
     }
     E.length = 0
+    // Each track's world is built the first time it is raced
+    world = scenes[track.id] ||= track === nova ? buildNovaScene(s && o) : buildOrbitalScene()
+    e = world.scene
     for (let [P, D] of y.entries()) {
       E.push(buildShip(e, P, D.id === M ? '' : D.name))
     }
@@ -1801,20 +2865,32 @@ function createGraphics(t) {
   function x(y, M, P, D) {
     let L = y[M]
     let k = L.s
-    for (let { bucket: O, batch: j } of h) {
-      j.visible = O * 120 < k + 350 && O * 120 > k - 155
+    for (let { bucket: O, middle, batch: j } of world.batches) {
+      j.visible = middle ? middle.distanceTo(n.position) < 430 : O * 120 < k + 350 && O * 120 > k - 155
     }
     E.forEach(({ g: O, body: j, shadow: ee, engines: te }, be) => {
       let re = y[be]
       j.visible = !!re && Math.abs(re.s - k) < 230
       if (j.visible) {
-        placeOnTrack(j, re.s, re.x)
+        let ramp = rampAt(re.s)
+        if (track === nova) {
+          standOnRoad(j, re.s, re.x)
+        } else {
+          placeOnTrack(j, re.s, re.x)
+        }
         O.position.y = 0.77 + re.y + Math.sin(P * 6) * 0.035
         O.rotation.z = -re.vx * 0.024 + (re.crash > 0 ? P * 10 : 0)
         O.rotation.y = -re.vx * 0.014
-        O.rotation.x = re.vy * 0.015
+        O.rotation.x = re.vy * 0.015 + (ramp.ramp && re.y < ramp.height + 0.2 ? Math.atan(ramp.slope) : 0)
         O.visible = !(re.crash > 0.15) || !(re.crash < 0.7)
         ee.visible = re.y < 0.4 && re.y >= 0
+        if (track === nova) {
+          // High jumps need a shadow on the road below to judge the landing
+          ee.visible = re.y >= 0 && Math.abs(re.x) < 8 && !track.gaps.some(([a, b]) => re.s >= a && re.s < b)
+          ee.position.y = ramp.height + 0.06
+          ee.rotation.x = Math.atan(ramp.slope) - PI / 2
+          ee.scale.setScalar(1 / (1 + Math.max(0, re.y - ramp.height) * 0.05))
+        }
         te.forEach(Oe => {
           Oe.scale.z = (0.4 + re.v * 0.028) * (re.boost > 0 ? 1.8 : 1) * (0.88 + Math.random() * 0.2)
         })
@@ -1822,12 +2898,36 @@ function createGraphics(t) {
     })
     let F = T < 1 ? 12 : 8.3
     let V = T < 1 ? 6.3 : 4.85
-    n.position.set(trackX(k - F) + L.x * 0.86, trackY(k - F) + V + Math.max(0, L.y) * 0.45, -k + F)
-    n.lookAt(trackX(k + 14) + L.x * 0.63, trackY(k + 14) + 1.15 + L.y * 0.23, -k - 14)
+    if (track === nova) {
+      // The camera keeps the road's own idea of up, so it goes over with the ship in a loop
+      let up = track.frame(k + 1)
+      let high = Math.max(0, L.y)
+      n.up.set(up[6], up[7], up[8])
+      n.position.set(...track.point(k - F, L.x * 0.86, V + Math.min(high, 3) * 0.45 + Math.max(0, high - 3) * 0.9))
+      let aim = new THREE.Vector3(...track.point(k + 14, L.x * 0.63, 1.15 + Math.min(L.y, 3) * 0.23 + Math.max(0, high - 3) * 0.68))
+      // Where the road bends up or down sharply, look at the ship more and at the road ahead less
+      let behind = track.frame(k - F)
+      let ahead = track.frame(k + 14)
+      let bend = 1 - (behind[6] * ahead[6] + behind[7] * ahead[7] + behind[8] * ahead[8])
+      let ship = new THREE.Vector3(...track.point(k + 2, L.x * 0.75, 2.6 + high * 0.8))
+      n.lookAt(aim.lerp(ship, Math.min(0.62, bend * 2.6)))
+      world.sky?.children[0].position.copy(n.position)
+      world.lamp.target.position.set(...track.point(k, L.x, L.y - 2))
+      world.lamp.position.copy(n.position)
+    } else {
+      n.up.set(0, 1, 0)
+      n.position.set(trackX(k - F) + L.x * 0.86, trackY(k - F) + V + Math.max(0, L.y) * 0.45, -k + F)
+      n.lookAt(trackX(k + 14) + L.x * 0.63, trackY(k + 14) + 1.15 + L.y * 0.23, -k - 14)
+    }
     n.rotateZ(-L.vx * 0.0025)
     n.fov += ((T < 1 ? 79 : 65) + L.v * 0.085 + (L.boost > 0 ? 5 : 0) - n.fov) * (1 - Math.exp(-D * 5))
     n.updateProjectionMatrix()
     if (s) {
+      o.autoClear = true
+      if (world.sky) {
+        o.render(world.sky, n)
+        o.autoClear = false
+      }
       o.render(e, n)
     } else {
       o.render(e, n, E, y, M)
@@ -1884,6 +2984,7 @@ function playSound(t) {
   let e = {
     jump: [230, 770, 0.25],
     boost: [110, 940, 0.48],
+    launch: [150, 1250, 0.7],
     land: [120, 54, 0.1],
     gate: [760, 1200, 0.23],
     collision: [170, 29, 0.5],
@@ -1959,9 +3060,11 @@ function predictRival(t, e, n) {
     ...i,
   }
   let o = Math.abs(s.s - i.s) > 16 ? 1 : 1 - Math.exp(-n * 21)
-  s.s += (Math.min(3200, i.s + i.v * r) - s.s) * o
+  s.s += (Math.min(track.length, i.s + i.v * r) - s.s) * o
   s.x += (i.x + i.vx * Math.min(0.14, r) - s.x) * o
-  s.y += (Math.max(-3, i.y + i.vy * r - (i.y > 0 ? r * 16 * r : 0)) - s.y) * o
+  // Without vertical speed the ship is on the road, or on a ramp
+  let y = i.vy ? Math.max(-3, i.y + i.vy * r - (i.y > 0 ? r * 16 * r : 0)) : rampAt(i.s + i.v * r).height
+  s.y += (y - s.y) * o
   Object.assign(s, {
     v: i.v,
     vx: i.vx,
@@ -1990,6 +3093,7 @@ function runRace(t, e, n) {
   graphics.setup(r, s)
   $('menu').hidden = $('art').hidden = true
   $('race').hidden = false
+  $('trackName').textContent = track.name
   $('raceMode').textContent = i ? 'Race time' : 'Solo race'
   $('tips').textContent = 'W / ↑   Accelerate    ·    A D   Steer    ·    Space   Jump'
   $('standings').replaceChildren()
@@ -2019,6 +3123,9 @@ function runRace(t, e, n) {
     playSound(A)
     if (A === 'boost') {
       S('Boost', 0.88)
+    }
+    if (A === 'launch') {
+      S('Big air', 0.9)
     }
     if (A === 'gate') {
       S('Checkpoint', 1)
@@ -2067,13 +3174,16 @@ function runRace(t, e, n) {
     }
     let P = r.map((k, F) => (o === F ? a : predictRival(k, x, C)))
     graphics.draw(P, o, x, C)
-    let D = clamp((a.s / 3200) * 100, 0, 100)
+    let D = clamp((a.s / track.length) * 100, 0, 100)
     $('timer').textContent = formatTime(Math.max(0, x))
     $('km').textContent = String(Math.round(a.v * 3.6)).padStart(3, '0')
-    $('rpm').style.width = (a.v / 76) * 100 + '%'
+    $('rpm').style.width = Math.min(100, (a.v / 76) * 100) + '%'
     $('percent').textContent = Math.floor(D) + '%'
     $('fill').style.width = D + '%'
-    let L = GAPS.find(([k]) => k > a.s)?.[0] - a.s
+    let gap = track.gaps.find(([k]) => k > a.s)?.[0]
+    let ramp = track.ramps.find(k => k.end === gap)
+    let L = (ramp ? ramp.start : gap) - a.s
+    let loop = track.loops?.find(([k]) => k > a.s && k - a.s < 75)
     $('prompt').textContent =
       x < -3.1
         ? 'Grid locked'
@@ -2081,14 +3191,18 @@ function runRace(t, e, n) {
           ? 'Get ready'
           : a.crash > 0
             ? m
-            : !a.air && L < Math.max(18, a.v * 0.42)
-              ? 'Jump now'
-              : !a.air && L < 82
-                ? 'Gap  ·  ' + Math.ceil(L) + ' m'
-                : g < v
-                  ? m
-                  : ''
-    $('prompt').style.color = L < 80 && x > 0 ? '#ffd77e' : '#fff'
+            : !a.air && ramp && L > 0 && L < 110
+              ? 'Ramp \xA0·\xA0 ' + Math.ceil(L) + ' m'
+              : !a.air && !ramp && L < Math.max(18, a.v * 0.42)
+                ? 'Jump now'
+                : !a.air && !ramp && L < 82
+                  ? 'Gap \xA0·\xA0 ' + Math.ceil(L) + ' m'
+                  : g < v
+                    ? m
+                    : loop
+                      ? '360° loop'
+                      : ''
+    $('prompt').style.color = L > 0 && L < (ramp ? 110 : 80) && x > 0 ? '#ffd77e' : '#fff'
     $('tips').hidden = x > 7 || x < -3.1
     if (i) {
       let k = P.map((F, V) => ({
@@ -2184,6 +3298,7 @@ function refreshHeader() {
       ? toolButton('full', document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen', document.fullscreenElement ? 'min' : 'full')
       : '')
   $('nickname').textContent = user?.nickname || user?.name || (user ? 'Pilot ' + user.user_id.slice(-4) : 'Guest')
+  $('currentTrack').textContent = track.name
   $('accountLabel').textContent = user ? 'Account' : 'Sign in'
 }
 function showMessage(t) {
@@ -2226,6 +3341,37 @@ async function exitToMenu() {
   }
   showMenu()
 }
+// A side view of the road, turned to show its longest stretch
+function trackMap(t) {
+  let points = []
+  for (let s = 0; s <= t.length; s += 8) {
+    let [x, y, z] = t.point(s)
+    points.push([x * 0.42 - z * 0.91, x * 0.5 + z * 0.23 - y * 0.83])
+  }
+  let [left, top] = [0, 1].map(i => Math.min(...points.map(p => p[i])))
+  let [right, low] = [0, 1].map(i => Math.max(...points.map(p => p[i])))
+  let size = Math.min(172 / (right - left), 76 / (low - top))
+  let line = points.map(([x, y]) =>
+    [100 + (x - (left + right) / 2) * size, 50 + (y - (top + low) / 2) * size].map(v => v.toFixed(1)).join(' '),
+  )
+  let color = t === nova ? '#d08bff' : '#44ecff'
+  return `<svg viewBox="0 0 200 100" fill="none" aria-hidden="true"><path d="M${line.join('L')}" stroke="${color}" stroke-opacity=".28" stroke-width="5" stroke-linejoin="round"/><path d="M${line.join('L')}" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="${line[0].split(' ')[0]}" cy="${line[0].split(' ')[1]}" r="3" fill="#fff"/></svg>`
+}
+function openTracks() {
+  openModal(
+    'tracks',
+    'Choose a track',
+    `<div class="tracks">${Object.values(TRACKS)
+      .map(t => {
+        let best = localStorage[bestKey(t)]
+        return `<button class="track ${t.id}" data-act="race" data-id="${t.id}" ${t === track ? 'autofocus' : ''}>${trackMap(t)}<strong>${t.name}</strong><p>${t.about}</p><span class="row"><span>${trackSize(t)}</span><span>${best ? 'Best ' + formatTime(+best) : 'No time yet'}</span></span></button>`
+      })
+      .join('')}</div>`,
+    'Solo race',
+    'close',
+    true,
+  )
+}
 function openSettings() {
   openModal(
     'settings',
@@ -2243,7 +3389,7 @@ function openHelp() {
   openModal(
     'help',
     'How to play',
-    `<p>Cross 3.2 km of suspended track as fast as you can. Your ship cruises automatically. Hold accelerate for top speed.</p>
+    `<p>Reach the end of a track hanging in space as fast as you can. Your ship cruises automatically. Hold accelerate for top speed.</p>
  ${[
    ['Steer', 'A D', '← →'],
    ['Accelerate', 'W', '↑'],
@@ -2254,12 +3400,12 @@ function openHelp() {
    .map(([t, e, n]) => `<div class="stat">${t}<span><kbd>${e}</kbd> ${n ? `<kbd>${n}</kbd>` : ''}</span></div>`)
    .join('')}
  <div class="stack" style="margin-top:18px">
- <p><i class="legend" style="background:#ffae17"></i>Jump at the gold stripes to clear gaps.</p>
+ <p><i class="legend" style="background:#ffae17"></i>Jump at the gold stripes to clear gaps. Gold ramps launch you by themselves: just drive straight up.</p>
  <p><i class="legend" style="background:#00deff"></i>Cross blue chevrons for a speed boost.</p>
  <p><i class="legend" style="background:#ff432b"></i>Steer clear of red barriers. Crashes put you back on the last safe platform.</p>
+ <p>Loops and tunnels hold your ship on the road, even upside down.</p>
  <p>On touchscreens, use the steering, brake and jump buttons. Acceleration is automatic.</p>
  ${button('close', 'Got it', 'primary')}</div>`,
-    'Orbital Drift',
   )
 }
 function openAuth(t = false) {
@@ -2304,7 +3450,9 @@ function openAccount() {
   openModal(
     'account',
     escapeHtml($('nickname').textContent),
-    `<div class="stack"><p>${user.anonymous ? 'Temporary guest session' : escapeHtml(user.email || 'Signed in')}</p><div class="stat">Solo best <b>${localStorage.ionBest ? formatTime(+localStorage.ionBest) : '—'}</b></div>${button('logout', 'Sign out', '', 'out')}</div>`,
+    `<div class="stack"><p>${user.anonymous ? 'Temporary guest session' : escapeHtml(user.email || 'Signed in')}</p>${Object.values(TRACKS)
+      .map(t => `<div class="stat">${t.name} best <b>${localStorage[bestKey(t)] ? formatTime(+localStorage[bestKey(t)]) : '—'}</b></div>`)
+      .join('')}${button('logout', 'Sign out', '', 'out')}</div>`,
     'Pilot profile',
   )
 }
@@ -2319,7 +3467,7 @@ function openLobby() {
     'Multiplayer',
     `<div class="columns"><div><div class="row"><small>Race rooms</small>${button('create', 'Create room', 'primary', 'plus')}</div><div class="list" id="rooms"></div></div>
  <div><div class="row" style="height:49px"><small id="online"></small></div><div class="list" id="users"></div></div></div>`,
-    'Orbital Drift · 3.2 km',
+    'Ion Rush',
     'exit',
     true,
   )
@@ -2352,7 +3500,7 @@ function refreshRooms() {
   ${button('ready', i?.ready ? 'Cancel ready' : 'Ready up', i?.ready ? '' : 'primary', 'check')}
   ${multiplayer.hosting ? `<button class="action primary" data-act="start" ${r ? '' : 'disabled'}>Start race</button>` : ''}
   <button class="link" data-act="leave">Leave room</button></div>`,
-      'Orbital Drift · 3.2 km',
+      trackTitle(trackById(e.track)),
       'leave',
     )
     return
@@ -2375,7 +3523,7 @@ function refreshRooms() {
       [...multiplayer.rooms]
         .map(
           ([e, n]) =>
-            `<div class="item row"><div class="roomname"><b>${escapeHtml(n.title)}</b><small>${n.players.length}/4 pilots</small></div><button class="flat" data-act="join" data-id="${escapeHtml(e)}" ${n.players.length >= 4 ? 'disabled' : ''}>${n.players.length >= 4 ? 'Full' : 'Join'}</button></div>`,
+            `<div class="item row"><div class="roomname"><b>${escapeHtml(n.title)}</b><small>${trackById(n.track).name} · ${n.players.length}/4 pilots</small></div><button class="flat" data-act="join" data-id="${escapeHtml(e)}" ${n.players.length >= 4 ? 'disabled' : ''}>${n.players.length >= 4 ? 'Full' : 'Join'}</button></div>`,
         )
         .join('') || '<div class="empty"><p>No open rooms yet.<br>Create one to host a race.</p></div>'
   }
@@ -2384,7 +3532,11 @@ function openCreateRoom() {
   openModal(
     'create',
     'Create room',
-    `<form id="newroom"><label>Room name<input name="title" maxlength="18" required value="${escapeHtml(multiplayer.name.slice(0, 10))}\u2019s race"></label><p>Orbital Drift \xB7 3.2 km \xB7 2\u20134 pilots</p><button class="action primary">Create room</button></form>`,
+    `<form id="newroom"><label>Room name<input name="title" maxlength="18" required value="${escapeHtml(multiplayer.name.slice(0, 10))}\u2019s race"></label><label>Track<select name="track" style="width:100%;margin-top:7px">${Object.values(
+      TRACKS,
+    )
+      .map(t => `<option value="${t.id}" ${t === track ? 'selected' : ''}>${trackTitle(t)}</option>`)
+      .join('')}</select></label><p>2\u20134 pilots</p><button class="action primary">Create room</button></form>`,
     'Multiplayer',
     'lobby',
   )
@@ -2395,10 +3547,13 @@ function openCreateRoom() {
       return showMessage('Enter a room name.')
     }
     screen = 'lobby'
-    multiplayer.create(e)
+    multiplayer.create(e, t.target.elements.track.value)
   }
 }
 function startRace(t = null) {
+  if (t) {
+    track = trackById(t.track)
+  }
   loadGraphics()
   modal.close()
   screen = 'race'
@@ -2412,7 +3567,7 @@ function pauseRace() {
       'pause',
       race.online ? 'Race menu' : 'Paused',
       `<div class="stack">${race.online ? '<p>The multiplayer race continues while this menu is open.</p>' : ''}${button('resume', 'Resume', 'primary', 'play')}${race.online ? '' : button('restart', 'Restart race')}${button('exit', 'Main menu')}</div>`,
-      'Orbital Drift',
+      track.name,
       'resume',
     )
   }
@@ -2425,17 +3580,18 @@ function resumeRace() {
 var finalPlayers
 function showResults(t, e, n) {
   finalPlayers = t
-  let i = !n && e.done && (!localStorage.ionBest || e.done < +localStorage.ionBest)
+  let best = bestKey(track)
+  let i = !n && e.done && (!localStorage[best] || e.done < +localStorage[best])
   if (i) {
-    localStorage.ionBest = e.done
+    localStorage[best] = e.done
   }
   openModal(
     'results',
     e.done ? 'Race complete' : 'Time limit',
     `<div class="stack"><div><small>${i ? 'New personal best' : 'Your time'}</small><div class="result" style="font-size:2rem">${e.done ? formatTime(e.done) : 'DNF'}</div></div>
- ${n ? '<div id="ranking"></div><p id="waiting"></p>' : `<div class="stat">Personal best<b>${formatTime(+localStorage.ionBest)}</b></div><div class="stat">Resets<b>${e.falls}</b></div>`}
- ${n ? button('return', 'Return to lobby', 'primary') : button('restart', 'Race again', 'primary')}${button('exit', 'Main menu')}</div>`,
-    'Orbital Drift · 3.2 km',
+ ${n ? '<div id="ranking"></div><p id="waiting"></p>' : `<div class="stat">Personal best<b>${formatTime(+localStorage[best])}</b></div><div class="stat">Resets<b>${e.falls}</b></div>`}
+ ${n ? button('return', 'Return to lobby', 'primary') : button('restart', 'Race again', 'primary') + button('tracks', 'Change track')}${button('exit', 'Main menu')}</div>`,
+    trackTitle(track),
     '',
   )
   if (n) {
@@ -2513,7 +3669,13 @@ var actions = {
     }
   },
   full: async () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()),
-  solo: () => startRace(),
+  solo: openTracks,
+  tracks: openTracks,
+  race: t => {
+    track = trackById(t.dataset.id)
+    localStorage.ionTrack = track.id
+    startRace()
+  },
   restart: () => {
     race?.end()
     startRace()
@@ -2521,7 +3683,7 @@ var actions = {
   multi: () => {
     wantsMultiplayer = true
     if (user) {
-      openModal('connecting', 'Connecting…', '<p>Opening the multiplayer lobby.</p>', 'Orbital Drift', '')
+      openModal('connecting', 'Connecting…', '<p>Opening the multiplayer lobby.</p>', 'Ion Rush', '')
       return enterLobby().catch(t => {
         showMenu()
         throw t
@@ -2562,6 +3724,14 @@ modal.oncancel = t => {
   }
 }
 document.addEventListener('keydown', t => {
+  if (modal.open && screen === 'tracks' && t.key.startsWith('Arrow')) {
+    // Arrow keys move between the track cards
+    let cards = [...modal.querySelectorAll('.track')]
+    let step = ['ArrowRight', 'ArrowDown'].includes(t.key) ? 1 : -1
+    cards[(cards.indexOf(document.activeElement) + step + cards.length) % cards.length].focus()
+    t.preventDefault()
+    return
+  }
   if (modal.open || busy) {
     return
   }

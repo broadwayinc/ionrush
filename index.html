@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Ion Rush — Orbital Racing</title>
+<meta name="theme-color" content="#06091a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23ff402a' d='M0 36 9 4h7L7 36zm11 0 9-32h7l-9 32zm11 0 9-32h7l-9 32z'/%3E%3C/svg%3E">
+<link rel="preload" href="grid.webp" as="image">
+<link rel="stylesheet" href="style.css">
+<link rel="canonical" href="https://ionrush.skapi.com/">
+<meta name="description" content="Race solo or with up to three friends across Orbital Drift. Hit the boosts, clear ten jumps and beat the clock on a 3.2 km track in space.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Ion Rush">
+<meta property="og:title" content="Ion Rush — Multiplayer Space Racing">
+<meta property="og:description" content="Race solo or with up to three friends. Clear ten jumps on Orbital Drift, a 3.2 km circuit in space. Play free in your browser.">
+<meta property="og:url" content="https://ionrush.skapi.com/">
+<meta property="og:image" content="https://ionrush.skapi.com/ion-rush-og.jpg">
+<meta property="og:image:secure_url" content="https://ionrush.skapi.com/ion-rush-og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Ion Rush hovercraft chasing a rival on a neon track beneath a ringed planet.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Ion Rush — Multiplayer Space Racing">
+<meta name="twitter:description" content="Race across Orbital Drift in your browser. Play solo or with 2–4 pilots.">
+<meta name="twitter:image" content="https://ionrush.skapi.com/ion-rush-og.jpg">
+<meta name="twitter:image:alt" content="Ion Rush hovercraft chasing a rival on a neon track beneath a ringed planet.">
+<style>
+#extras{display:flex;align-items:center;gap:clamp(6px,1.65vw,26px);white-space:nowrap}
+#extras .guide{margin-left:0;font-size:clamp(.82rem,1.13vw,1.25rem);gap:.58em;padding:6px 2px}
+#extras .guide:first-child{margin-left:5%}
+#preview{padding:0;width:min(92vw,1140px,144vh);overflow:hidden;background:#040615;border:1px solid #6278a2}
+#preview video{width:100%;aspect-ratio:16/9;display:block;background:#020414}
+#preview .close{background:#000c;right:12px;top:12px}
+@media(max-width:1060px),(max-height:560px){#extras .guide{font-size:clamp(.7rem,1.28vw,.84rem);letter-spacing:.035em}#extras .guide:first-child{margin-left:2%}}
+@media(max-aspect-ratio:1/1){#extras{gap:7vw}#extras .guide{font-size:clamp(.72rem,3.4vw,1rem)}}
+</style>
+</head>
+<body>
+<div id="art"></div>
+<main id="menu">
+ <header><button id="account" data-act="account"><span class="avatar" data-ico="user"></span><span><b id="nickname">Guest</b><small id="accountLabel">Sign in</small></span></button>
+ <nav id="utilities"></nav></header>
+ <section id="selection">
+  <h1 aria-label="Ion Rush"><svg viewBox="0 0 532 205" aria-hidden="true">
+   <defs>
+    <linearGradient id="steel" x2="0" y2="1"><stop stop-color="white"/><stop offset=".59" stop-color="#fbfdff"/><stop offset="1" stop-color="#b8c8df"/></linearGradient>
+    <linearGradient id="flare" x2="0" y2="1"><stop stop-color="#ff6132"/><stop offset=".6" stop-color="#ff3822"/><stop offset="1" stop-color="#f41b19"/></linearGradient>
+   </defs>
+   <g transform="translate(64 4) skewX(-17)" fill="url(#steel)" fill-rule="evenodd">
+    <path d="M0 0H47V92H0Z M76 0H181L193 12V76L177 92H72L60 80V16ZM111 24L105 30V64L109 68H143L149 62V28L145 24Z M207 0H258L305 52V0H347V92H298L249 39V92H207Z"/>
+    <path fill="#ff3c23" d="M363 0h23v92h-23zM397 0h18v92h-18zM426 0h13v92h-13z"/>
+   </g>
+   <g transform="translate(33 104) skewX(-17)" fill="url(#flare)" fill-rule="evenodd">
+    <path d="M0 0H105L116 11V43L101 57H90L123 94H73L38 49V40H72L76 36V26L73 23H38V94H0Z M126 0H166V65L170 69H202L206 65V0H246V78L230 94H138L126 82Z M272 0H372L365 23H300L296 27V33L299 36H354L367 49V79L352 94H249L256 70H323L327 66V60L324 57H269L256 44V16Z M380 0H420V34H457V0H497V94H457V59H420V94H380Z"/>
+   </g>
+  </svg></h1>
+  <div id="modes">
+   <button class="mode primary" data-act="multi"><span data-ico="users"></span>Multiplayer<i></i></button>
+   <button class="mode" data-act="solo"><span data-ico="flag"></span>Solo race<i></i></button>
+   <div id="extras"><button class="guide" data-act="help"><span data-ico="gamepad"></span>How to play</button>
+<button class="guide" id="watch" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M10 8.5 16 12 10 15.5Z" stroke-linejoin="round"/></svg>Trailer</button></div>
+  </div>
+ </section>
+ <footer>
+  <div class="hints"><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>Enter</kbd> Select</div>
+  <div id="circuit"><span data-ico="orbit"></span><div><small>Current track</small><strong>Orbital Drift</strong></div></div>
+ </footer>
+</main>
+<div id="race" hidden>
+ <div id="view"></div>
+ <div id="hud">
+  <div class="hudtop"><div class="clock"><small id="raceMode">Time</small><b id="timer">00:00.00</b></div>
+  <div class="progress"><div><small>Orbital Drift</small><strong id="percent"></strong></div><div class="bar"><div id="fill"></div></div></div>
+  <button class="tool" data-act="pause" aria-label="Race menu" data-ico="pause"></button></div>
+  <div id="standings"></div><div id="prompt"></div><div id="count"></div>
+  <div class="speed"><span id="km">000</span><small>km/h</small><div class="bar"><div id="rpm"></div></div></div>
+  <div id="tips">W / ↑ &nbsp; Accelerate &nbsp; · &nbsp; A D &nbsp; Steer &nbsp; · &nbsp; Space &nbsp; Jump</div>
+  <div id="touch"><div><button data-key="ArrowLeft">◀</button><button data-key="ArrowRight">▶</button></div><div><button data-key="ArrowDown">Brake</button><button data-key="Space">Jump</button></div></div>
+ </div>
+</div>
+<dialog id="modal"></dialog><output id="toast" hidden></output>
+<script defer src="game.js"></script>
+<dialog id="preview" aria-label="Ion Rush gameplay trailer">
+<video controls playsinline preload="none" poster="ion-rush-og.jpg" src="trailer.mp4" aria-label="24-second gameplay trailer with music and no dialogue"></video>
+<button class="close" aria-label="Close trailer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6 18 18 M18 6 6 18"/></svg></button></dialog>
+<script>
+(()=>{
+const dialog=document.querySelector('#preview'),movie=dialog.querySelector('video')
+document.querySelector('#watch').onclick=()=>{dialog.showModal();movie.muted=localStorage.ionMute==='1';movie.play().catch(()=>{})}
+dialog.querySelector('button').onclick=()=>dialog.close()
+dialog.onclose=()=>{movie.pause();movie.currentTime=0}
+dialog.addEventListener('keydown',e=>e.stopPropagation())
+dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
+})()
+</script>
+</body></html>
+

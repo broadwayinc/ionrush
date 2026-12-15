@@ -1,0 +1,11 @@
+node_modules
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+__pycache__/
+promo/t[0-9]*.jpg
+promo/music.wav
+promo/master.mp4
+promo/.venv/

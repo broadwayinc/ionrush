@@ -12,11 +12,24 @@ There is no build step. All of the game's own HTML, CSS and JavaScript is in `in
 
 ## Play
 
-There are two tracks. Orbital Drift (3.2 km) is a fast road with ten gaps. Nova Spiral (4.4 km) has four launch ramps, two tunnels, three 360° loops, a full spiral drop and a twist that rolls the road over. Solo race asks which one to drive, and in multiplayer the host picks the track when creating the room. Best times are saved per track.
+Choose a track for solo races or pick one when hosting a multiplayer room. Best times are saved per track.
 
-After a solo race a pilot can submit the time to the public ranking. It asks for sign-in or a new account first (a guest session is not enough), then saves one record per pilot in the public table `ranking_orbital` or `ranking_nova`, with the time in seconds as the `time` index. A slower time never replaces a faster one. Anyone can see the ranking without signing in. Times come from the player's browser and are not checked by the server.
+| Track | Distance | Manual jumps | Tunnels | Highlights |
+| --- | --- | --- | --- | --- |
+| Orbital Drift | 3.2 km | 10 | 0 | Fast open road |
+| Nova Spiral | 5.3 km | 8 | 8 | Paired jumps, four launch ramps, three loops and a barrel roll |
+| Ember Divide | 3.7 km | 10 | 5 | Two forks and fire jets |
+| Skyfall Rapids | 3.9 km | 10 | 6 | Waterfalls and three springs to higher roads |
+| Glacier Plunge | 4.8 km | 14 | 10 | Ice spirals and three jumps on a 52° descent |
+| Midnight Carnival | 10.3 km | 19 | 14 | Two forks, three loops, two barrel rolls, four ramps and two springs |
 
-The ship cruises automatically. Hold W or Up for acceleration, A/D or Left/Right to steer, S or Down to brake, and tap Space to jump. Gold chevrons mark jumps. Gold ramps launch the ship by themselves. Cyan chevrons boost speed. Avoid red barriers. Touch mode uses automatic acceleration with dedicated steering, jump and brake buttons.
+Midnight Carnival ends the series with 30 blockers and 60 boost pads. Race under the Ferris wheels, dodge through Fire Alley, ride the springs to Splash Parade and take the Ice Carousel into a 54° dive. The last double loop leads to the Grand Finale.
+
+Choose **Settings → Graphics → Extreme** for higher resolution, bloom, sky reflections on the road and ship, and twin engine trails on all six tracks. Extreme requires WebGL 2. High remains the default. Performance lowers the resolution on high-density screens.
+
+After a solo race a pilot can submit the time to the public ranking. It asks for sign-in or a new account first (a guest session is not enough), then saves one record per pilot in a public table named `ranking_<track id>`, with the time in seconds as the `time` index. A slower time never replaces a faster one. Anyone can see the ranking without signing in. Times come from the player's browser and are not checked by the server.
+
+The ship cruises automatically. Hold W or Up for acceleration, A/D or Left/Right to steer, S or Down to brake, and tap Space to jump. Gold chevrons mark jumps. Gold ramps launch the ship by themselves. Cyan chevrons boost speed for 2.2 seconds. Steer before a fork to choose a side. Fire and waterfalls are safe to cross. On ice, start turning and straightening out early. Avoid red barriers. Touch mode uses automatic acceleration with dedicated steering, jump and brake buttons.
 
 For multiplayer, use different guest sessions or accounts. The host creates a room and starts once two to four pilots have all readied up. Multiplayer continues when the race menu is open. The race has a five-minute cutoff. A session that closes before finishing can appear as DNF. Solo personal bests are saved on the device.
 
@@ -28,7 +41,7 @@ During a race the pilots connect browser to browser with `connectRTC()` and its 
 
 Each page moves only its own ship. When two ships touch, `touchRivals` applies that page's half of the bump and repeats a short hit notice in the next packets, so the other page applies its half exactly once. Contacts are worked out in track coordinates, which is why they work in loops. Ships pass through each other for the first 1.5 seconds, for 1.8 seconds after a reset, and whenever the connection between the two is too slow (over 260 ms there and back) or quiet.
 
-Both tracks and the physics are in the track section of `index.html`. Nova Spiral is described by the `NOVA_PIECES` list: each piece sets its length, turn, slope, twist or loop, and the ramps, gaps, barriers and boosts on it. The default renderer builds geometry, materials and vehicle models in Three.js. When no WebGL 2 context can be created, a second renderer projects the track and rasterizes the same vehicle meshes using Canvas 2D.
+The tracks and the physics are in the track section of `index.html`. Nova Spiral is described by the `NOVA_PIECES` list: each piece sets its length, turn, slope, twist or loop, and the ramps, gaps, barriers and boosts on it. The default renderer builds geometry, materials and vehicle models in Three.js. When no WebGL 2 context can be created, a second renderer projects the track and rasterizes the same vehicle meshes using Canvas 2D.
 
 ## Hosting
 

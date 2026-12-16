@@ -119,7 +119,7 @@ h1{width:85%;margin-bottom:clamp(40px,11vh,110px);filter:drop-shadow(1px 4px 10p
 }
 </style>
 <link rel="canonical" href="https://ionrush.skapi.com/">
-<meta name="description" content="Race solo or with up to three friends across Orbital Drift. Hit the boosts, clear ten jumps and beat the clock on a 3.2 km track in space.">
+<meta name="description" content="Race solo or with up to three friends across six tracks. Hit the boosts, clear the jumps and race through the fireworks at Midnight Carnival.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ion Rush">
 <meta property="og:title" content="Ion Rush — Multiplayer Space Racing">
@@ -141,6 +141,11 @@ h1{width:85%;margin-bottom:clamp(40px,11vh,110px);filter:drop-shadow(1px 4px 10p
 .track{display:grid;grid-template-columns:100%;justify-items:start;align-content:start;gap:4px;text-align:left;padding:0 0 16px;border:var(--line);border-radius:6px;background:#0d142b;overflow:hidden}
 .track:hover,.track:focus-visible{background-color:#1b2747}
 .track svg{width:100%;height:auto;aspect-ratio:2;margin-bottom:12px;background:linear-gradient(160deg,#1a2a56,#0a1026)}
+.track.carnival svg{background:radial-gradient(ellipse at 20% 105%,#bd3568,transparent 56%),linear-gradient(135deg,#521e74,#17052f)}
+.track.carnival{border-color:#ff70a8}
+.track.ember svg{background:linear-gradient(160deg,#752719,#24091c)}
+.track.cascade svg{background:linear-gradient(160deg,#095764,#091932)}
+.track.glacier svg{background:linear-gradient(160deg,#395e96,#13173d)}
 .track.nova svg{background:linear-gradient(160deg,#5a2453,#150a26)}
 .track>:not(svg){padding:0 16px}
 .track strong{font:italic 700 1.6rem/1.1 Tall,Impact,sans-serif;text-transform:uppercase;letter-spacing:.03em}
@@ -658,8 +663,9 @@ var Multiplayer = class {
       t < (rival.sample?.t ?? -10) ||
       s < 0 ||
       s > limits.length ||
-      Math.abs(x) > 20 ||
-      Math.abs(y) > limits.maxHeight ||
+      Math.abs(x) > (limits.forks?.length ? 30 : 20) ||
+      y > limits.maxHeight || y < (crash > 0 ? -100 : -limits.maxHeight) ||
+      crash < 0 || crash > FALL_SECONDS + 0.01 ||
       v < 0 ||
       v > limits.maxSpeed ||
       Math.abs(push) > 20 ||
@@ -689,7 +695,7 @@ var Multiplayer = class {
     }
     rival.seen = Date.now()
     // [number, whose car, kind, direction, strength]: a collision the rival's page noticed
-    if (Array.isArray(h) && h.length === 5 && h.every(Number.isFinite) && h[0] !== link.hitSeen) {
+    if (Array.isArray(h) && h.length === 5 && h.every(Number.isFinite) && Number.isInteger(h[2]) && h[2] >= 0 && h[2] <= 2 && h[0] > link.hitSeen) {
       link.hitSeen = h[0]
       if (this.match.players[h[1]]?.id === this.id) {
         this.hits.push({ rival: rival.id, kind: h[2], side: Math.sign(h[3]), power: clamp(h[4], 0, 14) })
@@ -958,7 +964,7 @@ var orbital = {
   walls: [],
   slopePull: 0,
   maxHeight: 12,
-  maxSpeed: 77,
+  maxSpeed: 81,
   // Where a point beside or above the road is in the world
   point: (s, x = 0, y = 0) => [trackX(s) + x, trackY(s) + y, -s],
 }
@@ -968,8 +974,8 @@ orbital.resets = [...orbital.gaps, ...orbital.barriers].map(([s]) => s - 50)
 // slope it settles on, loop is a full vertical circle) and places things at metres from its own start.
 var NOVA_PIECES = [
   { length: 190, arch: 62, pads: [[95, 0]], barriers: [[150, -4, 6, 4]] },
-  { length: 170, pitch: 17, barriers: [[95, 4, 7, 4]], pads: [[55, -3]] },
-  { length: 70, pitch: 0 },
+  { length: 170, tunnel: true, pitch: 17, barriers: [[95, 4, 7, 4]], pads: [[55, -3]] },
+  { length: 140, pitch: 0, holes: [[42,16]] },
   { length: 165, checkpoint: 8, ramp: [30, 16, 3.2, 22], gap: 42 },
   {
     length: 190,
@@ -991,12 +997,12 @@ var NOVA_PIECES = [
     ],
     pads: [[120, 4]],
   },
-  { length: 70, pads: [[40, 0]] },
+  { length: 300, holes: [[58,16],[188,19]], pads: [[115, 0]] },
   { length: 235, loop: true, drift: 27 },
   { length: 70, checkpoint: 40 },
   {
     length: 190,
-    turn: -100,
+    turn: -100, tunnel: true,
     barriers: [
       [60, 3.5, 8, 4],
       [130, -3.5, 8, 4],
@@ -1006,7 +1012,7 @@ var NOVA_PIECES = [
   { length: 290, checkpoint: 12, pads: [[40, 0]], ramp: [85, 18, 3.6, 28], gap: 60 },
   {
     length: 500,
-    turn: 360,
+    turn: 360, tunnels: [[55,220],[315,460]],
     pitch: -8,
     checkpoint: 30,
     barriers: [
@@ -1021,7 +1027,7 @@ var NOVA_PIECES = [
       [430, 2],
     ],
   },
-  { length: 150, pitch: 0, hole: [95, 13] },
+  { length: 260, pitch: 0, holes: [[72,15],[194,18]] },
   { length: 45, checkpoint: 25 },
   { length: 200, twist: 360, pads: [[100, 0]] },
   { length: 60, barriers: [[45, 0, 5, 4]] },
@@ -1038,18 +1044,18 @@ var NOVA_PIECES = [
   },
   { length: 70, pitch: 0, tunnel: true, checkpoint: 58 },
   { length: 250, ramp: [50, 18, 3.6, 28], gap: 60 },
-  { length: 60, checkpoint: 15, pads: [[38, 0]] },
+  { length: 330, checkpoint: 15, holes: [[94,16],[225,19]], pads: [[155, 0]], tunnels: [[118,195]] },
   { length: 235, loop: true, drift: -27 },
   { length: 30, pads: [[15, 0]] },
   { length: 235, loop: true, drift: -27 },
-  { length: 130, turn: 30, checkpoint: 20, barriers: [[95, -3, 9, 4]] },
+  { length: 285, turn: 30, checkpoint: 20, barriers: [[95, -3, 9, 4]], tunnels: [[40,160]], holes: [[205,17]] },
   { length: 320, pitch: 5, pads: [[20, 0]], ramp: [55, 16, 3.2, 22], gap: 42 },
 ]
-function buildNova() {
+function buildNova(pieces = NOVA_PIECES, options = {}) {
   let t = {
     id: 'nova',
     name: 'Nova Spiral',
-    about: 'Ramps, tunnels, 360° loops and a spiral drop',
+    about: 'Paired jumps, eight tunnels and three vertical loops',
     checkpoints: [0],
     gaps: [],
     barriers: [],
@@ -1064,6 +1070,7 @@ function buildNova() {
     slopePull: 14,
     maxHeight: 40,
     maxSpeed: 92,
+    forks: [], zones: [], rides: new Map(), ...options,
   }
   // Road position and directions for every metre, with some spare road before the start and after the finish
   let lead = 60
@@ -1112,14 +1119,28 @@ function buildNova() {
     return start
   }
   lay({ length: lead })
-  for (let piece of NOVA_PIECES) {
+  for (let piece of pieces) {
     let start = lay(piece)
-    let { length, arch, checkpoint, ramp, gap, hole, tunnel, loop, twist } = piece
+    let { length, arch, checkpoint, ramp, gap, tunnel, loop, twist } = piece
+    if (piece.zone) {
+      let [from, to, element = t.element] = piece.zone
+      t.zones.push([start + from, start + to, element])
+    }
+    if (piece.fork) t.forks.push([start,start+length])
+    if (piece.spring) {
+      ramp = [40,24,2,44]
+      gap = 94
+      // Raise the reference plane inside the gap, keeping both decks horizontal.
+      for (let j = 0; j < length; j++)
+        frames[start+lead+j][1] += 32 * smooth(clamp((j-64)/gap,0,1))
+      place[1] += 32
+    }
     if (arch) {
       t.arches.push(start + arch)
     }
     if (checkpoint) {
       t.checkpoints.push(start + checkpoint)
+      if (piece.ride) t.rides.set(start + checkpoint, piece.ride)
     }
     for (let [s, ...rest] of piece.barriers || []) {
       t.barriers.push([start + s, ...rest])
@@ -1130,21 +1151,19 @@ function buildNova() {
     }
     if (ramp) {
       let [s, size, height, kick] = ramp
-      t.ramps.push({ start: start + s, end: start + s + size, height, kick })
+      t.ramps.push({ start: start + s, end: start + s + size, height, kick, spring: piece.spring, gap })
       t.gaps.push([start + s + size, start + s + size + gap])
       t.resets.push(start + s - 45)
     }
-    if (hole) {
-      t.gaps.push([start + hole[0], start + hole[0] + hole[1]])
-      t.resets.push(start + hole[0] - 50)
+    // Manual jumps use [takeoff, span]. Tunnel entrances and exits use local distances.
+    for (let [edge, span] of piece.holes || []) {
+      t.gaps.push([start + edge, start + edge + span])
+      t.resets.push(start + edge - 60)
     }
-    if (tunnel) {
+    for (let [from, to] of tunnel ? [[0, length]] : piece.tunnels || []) {
       let last = t.tunnels.at(-1)
-      if (last && last[1] === start) {
-        last[1] += length
-      } else {
-        t.tunnels.push([start, start + length])
-      }
+      if (last && last[1] === start + from) last[1] = start + to
+      else t.tunnels.push([start + from, start + to])
     }
     if (loop) {
       t.loops.push([start, start + length])
@@ -1171,8 +1190,110 @@ function buildNova() {
   return t
 }
 var clamp = (t, e, n) => Math.min(n, Math.max(e, t))
-var nova = buildNova()
-var TRACKS = { orbital, nova }
+var nova = buildNova(NOVA_PIECES, { maxSpeed: 94 })
+var ember = buildNova([
+  { length: 360, arch: 55, holes: [[185,18]], tunnels: [[70,150]], pads: [[120,0]], barriers: [[270,3,6,3]] },
+  { length: 560, fork: true, pads: [[240,-14],[320,14]] },
+  { length: 440, checkpoint: 60, turn: 140, pitch: -16, zone: [110,390], pads: [[205,-3]],
+    holes: [[145,17],[314,20]], tunnels: [[182,273]] },
+  { length: 360, pitch: 0, barriers: [[65,-3,7,3],[153,4,6,3]],
+    tunnels: [[22,193]], holes: [[234,16]] },
+  { length: 560, fork: true, pads: [[230,14],[330,-14]] },
+  { length: 610, turn: -175, pitch: 12, checkpoint: 65, zone: [145,520], pads: [[300,0]],
+    holes: [[164,16],[370,17],[510,18]], tunnels: [[201,331]], barriers: [[247,-4,6,3]] },
+  { length: 460, pitch: -28, barriers: [[165,0,6,3]], pads: [[240,5]], zone: [200,410], tunnels: [[40,218]], holes: [[333,21]] },
+  { length: 320, pitch: 0, pads: [[120,0]], holes: [[65,16],[212,19]] },
+], { id:'ember', element:'fire', name:'Ember Divide', about:'Choose a fork and jump through fire between tunnels', accent:'#ff692c' })
+
+var cascade = buildNova([
+  { length: 400, arch: 60, zone: [85,275], pads: [[260,0]], holes: [[180,16],[323,18]] },
+  { length: 390, spring: true, tunnels: [[265,382]], pads: [[325,3]] },
+  { length: 550, checkpoint: 60, turn: 135, pitch: 9, zone: [120,495], barriers: [[330,3,7,3]],
+    holes: [[212,17],[460,18]], tunnels: [[251,407]] },
+  { length: 280, pitch: 0, pads: [[175,-3]], holes: [[98,16]], tunnels: [[130,258]] },
+  { length: 390, spring: true, barriers: [[316,-4,6,3]] },
+  { length: 540, checkpoint: 65, pitch: -42, zone: [105,490], pads: [[185,0]],
+    holes: [[225,20],[421,19]], tunnels: [[270,376]] },
+  { length: 520, pitch: 0, turn: -135, barriers: [[140,-4,6,3],[370,3,6,3]],
+    tunnels: [[55,203],[310,457]], holes: [[249,17]] },
+  { length: 390, spring: true },
+  { length: 420, zone: [55,340], pads: [[220,0]], holes: [[157,17],[310,20]] },
+], { id:'cascade', element:'water', name:'Skyfall Rapids', about:'Jump the rapids and spring up to three higher roads', accent:'#25eddb' })
+
+var glacier = buildNova([
+  { length: 390, arch: 55, pitch: 14, pads: [[155,0]], tunnels: [[80,215]], holes: [[266,16]] },
+  { length: 1650, turn: 900, pitch: -10, zone: [80,1560], pads: [[240,3],[810,-3],[1350,0]],
+    holes: [[126,16],[614,18],[885,19],[1190,18],[1580,17]],
+    tunnels: [[265,520],[669,834],[1024,1145],[1260,1515]],
+    barriers: [[460,-3,7,3],[990,4,7,3],[1480,-4,6,3]] },
+  { length: 420, pitch: 0, checkpoint: 110, pads: [[300,0]], holes: [[209,17]], barriers: [[350,4,7,3]] },
+  { length: 630, pitch: -52, zone: [60,615], pads: [[255,0]],
+    holes: [[155,20],[336,23],[521,22]], tunnels: [[192,291],[378,480]] },
+  { length: 390, pitch: 0, checkpoint: 165, barriers: [[290,0,6,3]], tunnels: [[205,374]] },
+  { length: 940, turn: -440, pitch: -13, zone: [45,875], pads: [[200,4],[680,-4]], barriers: [[490,3,7,3]], holes: [[114,17],[365,19],[763,20]],
+    tunnels: [[160,320],[537,708]] },
+  { length: 350, pitch: 0, pads: [[130,0]], holes: [[205,18]] },
+], { id:'glacier', element:'ice', name:'Glacier Plunge', about:'Three jumps on a 52° dive between icy spirals', accent:'#9cdfff', slopePull: 32, maxSpeed: 110 })
+
+// Midnight Carnival. Each midway has a clear run into the next ride.
+var carnival = buildNova([
+  { length: 530, arch: 42, pads: [[92,0],[206,4],[384,-4]], holes: [[316,17],[450,18]],
+    barriers: [[155,-4,7,3],[238,3,6,3]] },
+  { length: 280, pads: [[35,0],[255,3]], ramp: [72,20,3.5,26], gap: 51 },
+  { length: 265, loop: true, drift: 32, pads: [[154,0]] },
+  { length: 540, turn: 48, checkpoint: 60, ride: 'Fire Alley', zone: [88,455,'fire'],
+    tunnels: [[104,260]], pads: [[130,4],[226,-4],[372,3]],
+    barriers: [[105,-4,7,3],[190,4,7,3],[275,-4,7,3]], holes: [[352,17],[470,16]] },
+  { length: 510, fork: true, pads: [[207,14],[276,-14],[322,14]] },
+  { length: 415, turn: -48, tunnels: [[55,314]], pads: [[74,-3],[228,-4],[339,0]],
+    barriers: [[95,4,7,4],[175,-4,7,3],[253,4,7,4]], holes: [[360,18]] },
+  { length: 380, spring: true, pads: [[18,0],[308,-4]], barriers: [[345,4,7,3]] },
+  { length: 545, checkpoint: 48, ride: 'Splash Parade', zone: [64,510,'water'], turn: 75,
+    pads: [[118,4],[290,-4],[440,4]], barriers: [[132,-4,7,3],[305,4,7,3],[382,-4,6,3]],
+    holes: [[212,17],[487,19]], tunnels: [[261,364]] },
+  { length: 390, spring: true, pads: [[15,0],[320,0]], tunnels: [[265,371]] },
+  { length: 220, twist: 360, pads: [[104,0]] },
+  { length: 1240, checkpoint: 56, ride: 'Ice Carousel', turn: 720, pitch: -12, zone: [80,1180,'ice'],
+    holes: [[238,18],[532,18],[823,19],[1110,20]], tunnels: [[118,194],[358,485],[652,780],[883,1020]],
+    barriers: [[139,4,7,3],[342,-4,7,3],[439,4,7,3],[678,0,6,3],[924,4,7,3],[1020,-4,6,3]],
+    pads: [[115,-4],[312,4],[468,-4],[638,4],[750,-4],[950,-4],[1162,0]] },
+  { length: 540, pitch: -54, pads: [[94,0],[221,-4],[399,4]], tunnels: [[176,263],[354,432]],
+    holes: [[130,20],[308,22],[478,21]] },
+  { length: 370, pitch: 0, checkpoint: 110, ride: 'Rocket Row',
+    pads: [[148,-4],[308,4]], barriers: [[176,4,7,3],[263,-4,7,3]] },
+  { length: 285, ramp: [43,20,3.6,28], gap: 58, pads: [[18,0],[257,0]] },
+  { length: 520, fork: true, pads: [[200,-14],[260,14],[326,-14]] },
+  { length: 405, turn: -75, tunnels: [[44,266]], pads: [[65,4],[156,-4],[245,4]],
+    barriers: [[99,-4,7,3],[184,4,7,3],[266,-4,7,3]], holes: [[346,18]] },
+  { length: 300, ramp: [62,20,3.5,27], gap: 53, pads: [[26,0],[260,-4]] },
+  { length: 820, checkpoint: 48, ride: 'Ring of Fire', turn: -360, pitch: -10, zone: [82,778,'fire'],
+    barriers: [[130,4,7,4],[213,-4,7,4],[396,4,7,4],[482,-4,7,4],[689,0,6,3]],
+    pads: [[115,-4],[245,4],[423,-4],[555,4],[740,-4]], holes: [[305,17],[590,18]],
+    tunnels: [[336,520],[642,757]] },
+  { length: 250, pitch: 0, twist: -360, pads: [[128,0]] },
+  { length: 255, loop: true, drift: -32, pads: [[155,0]] },
+  { length: 96, pads: [[60,0]] },
+  { length: 255, loop: true, drift: -32, pads: [[144,0]] },
+  { length: 565, checkpoint: 52, ride: 'Grand Finale', holes: [[309,18],[455,19]],
+    tunnels: [[80,268]], barriers: [[120,-4,7,3],[207,4,7,3]], pads: [[107,4],[233,-4],[385,0],[511,0]] },
+  { length: 354, ramp: [55,23,4,30], gap: 62, pads: [[23,0],[282,0]] },
+], {
+  id: 'carnival', name: 'Midnight Carnival', accent: '#ff408a',
+  about: 'The grand finale. Fire, rapids, ice and a double loop under fireworks.',
+  slopePull: 20, maxSpeed: 101,
+})
+
+var TRACKS = { orbital, nova, ember, cascade, glacier, carnival }
+function splitWidth(s) {
+  for (let [a,b] of track.forks || []) {
+    if (s > a && s < b) return 10 * Math.sin(Math.PI/2 * Math.min(1,(s-a)/190,(b-s)/190)) ** 2
+  }
+  return 0
+}
+function elementAt(s) {
+  return track.zones?.find(([a,b]) => s >= a && s <= b)?.[2]
+}
+
 var trackById = id => (Object.hasOwn(TRACKS, id) ? TRACKS[id] : orbital)
 var track = trackById(localStorage.ionTrack)
 var trackSize = t => (t.length / 1000).toFixed(1) + ' km'
@@ -1188,6 +1309,17 @@ function rampAt(s) {
   let size = ramp.end - ramp.start
   let k = (s - ramp.start) / size
   return { ramp, height: ramp.height * k * k, slope: (2 * ramp.height * k) / size }
+}
+const DRIVE = { brake: 16, boost: 80, gas: 63, cruise: 44, accelerate: 33 }
+const FALL_SECONDS = 1.2
+const FALL_GRAVITY = 26
+function driveTarget(brake, boost, gas) {
+  return brake ? DRIVE.brake : boost ? DRIVE.boost : gas ? DRIVE.gas : DRIVE.cruise
+}
+function jumpCueDistance(speed, span) {
+  if (track === orbital) return Math.max(18, speed * 0.42)
+  // A normal jump lasts about 0.86 s. Reserve time to cross the whole opening.
+  return Math.max(0, Math.min(speed * 0.42, speed * 0.8 - span))
 }
 function newShip(t = 0) {
   return {
@@ -1207,6 +1339,8 @@ function newShip(t = 0) {
     grace: 0,
     lastPad: -1,
     push: 0,
+    boxes: new Map(),
+    impact: 0,
   }
 }
 function stepShip(t, e, n, i, r = () => {}) {
@@ -1215,6 +1349,14 @@ function stepShip(t, e, n, i, r = () => {}) {
   }
   if (t.crash > 0) {
     t.crash -= n
+    // Keep the ship moving and visible while it tumbles away from the road.
+    t.y += t.vy * n - 0.5 * FALL_GRAVITY * n * n
+    t.vy -= FALL_GRAVITY * n
+    t.x = clamp(t.x + (t.vx + t.push) * n, -19.5, 19.5)
+    t.vx *= Math.exp(-n * 2.5)
+    t.push *= Math.exp(-n * 5)
+    t.s = Math.min(track.length - 0.01, t.s + t.v * n)
+    t.v *= Math.exp(-n * 4.5)
     if (t.crash <= 0) {
       let l = t.falls
       let c = t.cp
@@ -1223,22 +1365,35 @@ function stepShip(t, e, n, i, r = () => {}) {
         cp: c,
         falls: l,
         v: 30,
+        boxes: t.boxes,
+        id: t.id,
       })
     }
     return
   }
   t.boost = Math.max(0, t.boost - n)
-  let s = e.brake ? 16 : t.boost ? 76 : e.gas ? 58 : 40
-  if (track.slopePull) {
+  t.impact = Math.max(0, t.impact - n)
+  let prevS = t.s
+  let s = t.impact > 0 ? 0 : driveTarget(e.brake, t.boost, e.gas)
+  if (!t.impact && track.slopePull) {
     // Climbing costs speed and diving gains it
     s = Math.max(14, s - track.frame(t.s)[10] * track.slopePull)
   }
-  t.v += clamp(s - t.v, -(e.brake ? 65 : 22) * n, (t.boost ? 75 : 30) * n)
-  t.vx += (e.axis * (t.air ? 12 : 15) - t.vx) * (1 - Math.exp(-n * (t.air ? 7 : 13)))
+  t.v += clamp(s - t.v, -(e.brake ? 65 : 22) * n, (t.boost ? 75 : DRIVE.accelerate) * n)
+  let ice = elementAt(t.s) === 'ice'
+  let oldWidth = splitWidth(t.s)
+  let branch = Math.sign(t.x) || 1
+  if (track.ramps.some(r => r.spring && t.s >= r.end && t.s < r.end + r.gap)) t.v = Math.max(55,t.v)
+  t.vx += (e.axis * (t.air ? 12 : 15) - t.vx) * (1 - Math.exp(-n * (t.air ? 7 : ice ? 4 : 13)))
   // push is the sideways speed left from a collision; it fades in about half a second
   t.x += (t.vx + t.push) * n
   t.push *= Math.exp(-n * 5)
   t.s += t.v * n
+  let width = splitWidth(t.s)
+  if (width || oldWidth) {
+    if (!oldWidth) branch = Math.sign(t.x) || 1
+    t.x = branch * (width + Math.max(Math.min(1.4, width * 1.5), branch*t.x - oldWidth))
+  }
   if (track.walls.some(([l, c]) => t.s >= l && t.s < c) && Math.abs(t.x) > 7.3 && Math.abs(t.x) < 9) {
     t.x = Math.sign(t.x) * 7.3
     t.vx = 0
@@ -1252,6 +1407,10 @@ function stepShip(t, e, n, i, r = () => {}) {
   if (lip || (up.ramp && t.buffer > 0 && !t.air)) {
     // Leaving a ramp throws the ship. Jumping on the ramp itself adds a little more height.
     t.vy = (lip || up.ramp).kick * clamp(t.v / 52, 0.82, 1.12) + (lip ? 0 : 2)
+    if ((lip || up.ramp).spring) {
+      t.vy = 44
+      t.v = Math.max(64,t.v)
+    }
     t.air = true
     t.grace = 0
     t.buffer = 0
@@ -1265,7 +1424,7 @@ function stepShip(t, e, n, i, r = () => {}) {
     r('jump')
   }
   t.buffer -= n
-  let o = Math.abs(t.x) > 8.1 || track.gaps.some(([l, c]) => t.s >= l && t.s < c)
+  let o = Math.abs(t.x) > width + 8.1 || track.gaps.some(([l, c]) => t.s >= l && t.s < c)
   if (o && !t.air) {
     t.air = true
     t.grace = 0.09
@@ -1277,26 +1436,45 @@ function stepShip(t, e, n, i, r = () => {}) {
   if (t.air) {
     t.vy -= n * 32
     t.y += t.vy * n
-    if (!o && t.y <= up.height && t.vy < up.slope * t.v && t.y > up.height - 0.36) {
+    if (!o && t.y <= up.height && t.vy < up.slope * t.v && t.y > up.height - Math.max(0.36, -t.vy*n + 0.01)) {
       t.y = up.height
       t.vy = 0
       t.air = false
       r('land')
     }
   }
-  let a = track.barriers.some(([l, c, u, d]) => Math.abs(t.s - l) < 2.45 && Math.abs(t.x - c) < u / 2 + 0.82 && t.y < d)
-  if (a || t.y < -3 || Math.abs(t.x) > 15) {
-    t.crash = 0.85
+  if (t.y < -3 || Math.abs(t.x) > width + 15) {
+    t.crash = FALL_SECONDS
     t.falls++
-    t.v = 0
-    r(a ? 'collision' : 'fall')
+    t.s = Math.min(track.length - 0.01, t.s)
+    t.v *= 0.5
+    t.vy = clamp(t.vy, -24, -7)
+    t.air = true
+    t.boost = 0
+    r('fall')
     return
+  }
+  // Each racer clears their own blockers, so a leading ship can't clear the course for everyone else.
+  for (let [at, lane, width, height] of track.barriers) {
+    let face = at - 2.45
+    if (t.boxes.has(at) || t.s < face || prevS > at + 2.45 ||
+        Math.abs(t.x - lane) >= width / 2 + 0.82 || t.y >= height || t.y < -0.5) continue
+    let speed = t.v
+    let side = Math.sign(lane - t.x) || (lane > 0 ? 1 : -1)
+    // Stop at the face for a beat while steering stays live and the box tumbles away.
+    t.s = Math.min(t.s, Math.max(prevS, face))
+    t.v = Math.min(speed * 0.12, 7)
+    t.boost = 0
+    t.impact = 0.18
+    t.boxes.set(at, { time: i, side, speed })
+    r('collision', { s: at, x: lane, y: height / 2, speed })
+    break
   }
   if (!t.air) {
     for (let [l, c] of track.pads) {
       if (t.lastPad !== l && Math.abs(t.s - l) < 5 && Math.abs(t.x - c) < 2.5) {
         t.lastPad = l
-        t.boost = 1.1
+        t.boost = 2.2
         r('boost')
       }
     }
@@ -1320,6 +1498,16 @@ function stepShip(t, e, n, i, r = () => {}) {
 }
 
 // ---------- Canvas 2D renderer, used when WebGL 2 is not available ----------
+function blockerPose(box, hit, time) {
+  let [s, x, width, height] = box
+  if (!hit) return { s, x, width, height, dy: 0, roll: 0, pitch: 0, alpha: 1 }
+  let age = Math.max(0, time - hit.time)
+  if (age >= 0.95) return null
+  let energy = clamp(hit.speed / 48, 0.45, 1.5)
+  return { s: s + age * (7 + 9 * energy), x: x + hit.side * age * (7 + 6 * energy),
+    width, height, dy: age * (4 + 3 * energy) - 10 * age * age,
+    roll: hit.side * age * 5.5, pitch: age * 5, alpha: 1 - clamp((age - 0.55) / 0.4, 0, 1) }
+}
 function createSoftwareRenderer(t) {
   let e = t.getContext('2d')
   let n = new THREE.Matrix4()
@@ -1379,7 +1567,7 @@ function createSoftwareRenderer(t) {
     e.fillRect(A[0] - C, A[1] - C, C * 2, C * 2)
   }
   function h(A) {
-    let C = A === track.length ? '#ffaf22' : track === nova ? '#c77bff' : '#27ecff'
+    let C = A === track.length ? '#ffaf22' : track === carnival ? track.accent : track.frame ? '#c77bff' : '#27ecff'
     for (let y of [-1, 1]) {
       let M = [a(A, y * 9, -1), a(A, y * 9, 5.5), a(A, y * 5, 9.4), a(A, 0, 9.4)]
       if (M.some(D => !D)) {
@@ -1402,32 +1590,61 @@ function createSoftwareRenderer(t) {
       e.fillStyle = '#12172c'
       e.fillRect(x[0] - y * 4.9, x[1] - y * 0.7, y * 9.8, y * 1.4)
       e.fillStyle = 'white'
-      e.fillText(A === track.length ? 'FINISH' : track.checkpoints.includes(A) ? 'CHECKPOINT' : 'ION RUSH', x[0], x[1])
+      let label = A === track.length ? 'FINISH' : track.checkpoints.includes(A) ? 'CHECKPOINT' : 'ION RUSH'
+      if (track === carnival && A !== track.length) label = (track.rides.get(A) || track.name).toUpperCase()
+      e.fillText(label, x[0], x[1], y*9.4)
     }
   }
-  function p([A, C, x, y]) {
+  function p([A, C, x, y], lift = 0) {
+    let project = (s, x, y = 0) => a(s, x, y + lift)
+
     let M = C - x / 2
     let P = C + x / 2
-    l('#bc1739', [a(A - 1, M, y), a(A + 1, M, y), a(A + 1, P, y), a(A - 1, P, y)])
-    l('#721332', [a(A - 1, M), a(A - 1, P), a(A - 1, P, y), a(A - 1, M, y)], '#ff654d', 3)
+    l('#bc1739', [project(A - 1, M, y), project(A + 1, M, y), project(A + 1, P, y), project(A - 1, P, y)])
+    l('#721332', [project(A - 1, M), project(A - 1, P), project(A - 1, P, y), project(A - 1, M, y)], '#ff654d', 3)
     let D = Math.round(x / 2.8)
     for (let L = 0; L < D; L++) {
       let k = M + (x * (L + 0.5)) / D
-      let F = a(A - 1, k, 2)
+      let F = project(A - 1, k, 2)
       if (!F) {
         continue
       }
       let V = s / F[2]
       for (let O of [-1, 1]) {
-        u(a(A - 1, k + O * 0.68, 1.2), a(A - 1, k - O * 0.68, 2.8), '#ffefc4', V * 0.25)
+        u(project(A - 1, k + O * 0.68, 1.2), project(A - 1, k - O * 0.68, 2.8), '#ffefc4', V * 0.25)
       }
       d(F, V * 2.6, '#ff211c88')
     }
   }
-  function _(A) {
+  function carnivalBackdrop(at, time) {
+    let palette = ['#ff407c','#ffc345','#27f8ff','#9563ff']
+    for (let section=Math.ceil((at+240)/135);section*135>at;section--) {
+      let side=section%2 ? -1 : 1
+      let center=a(section*135,side*56,17)
+      if (!center || center[2]<24) continue
+      let radius=32*s/center[2]
+      d(center,radius*1.35,'#fc39847f')
+      for (let scale of [1,.88,.4]) {
+        e.strokeStyle=scale===1 ? '#ff2879' : '#ffd77e'
+        e.lineWidth=Math.max(1,radius*.024)
+        e.beginPath()
+        e.arc(center[0],center[1],radius*scale,0,Math.PI*2)
+        e.stroke()
+      }
+      for (let j=0;j<16;j++) {
+        let angle=side*time*.23+j*Math.PI/8
+        let end=[center[0]+radius*Math.sin(angle),center[1]+radius*Math.cos(angle)]
+        u(center,end,palette[j%4],Math.max(1,radius*.012))
+        e.fillStyle=palette[j%4]
+        e.fillRect(end[0]-radius*.07,end[1],radius*.14,radius*.12)
+      }
+    }
+  }
+  function _(A, boxes, time) {
+    let blockers = track.barriers.map(box => blockerPose(box, boxes.get(box[0]), time)).filter(Boolean)
     let C = Math.floor((A - 6) / 3) * 3
     let gates = [...track.checkpoints.slice(1), ...track.arches]
-    let purple = track === nova
+    let purple = track.frame
     let walls = purple ? track.tunnels : []
     for (let x = C + 255; x >= C; x -= 3) {
       let y = x + 3
@@ -1439,24 +1656,40 @@ function createSoftwareRenderer(t) {
           u(a(P[1], -8), a(P[1], 8), '#22faff', 4)
         }
       } else {
-        c(x, y + 0.05, -8, 8, Math.abs(Math.floor(x / 12) % 2) ? (purple ? '#2a2046' : '#1c294a') : purple ? '#33274f' : '#223154')
-        for (let k of [-1, 1]) {
-          c(x, y, k * 6.35, k * 7.65, purple ? '#4d2a74' : '#632343')
-          c(x, y, k * 7.22, k * 8, purple ? '#b04dff' : '#ff253b')
-          c(x, y, k * 7.48, k * 7.69, '#fff5e4')
-          c(x, y, k * 6.62, k * 6.69, '#ff9a87')
-          if (Math.abs(x % 18) < 3) {
-            u(a(x, k * 8), a(x, k * 8, 1.5), '#4fdfff', Math.max(1, (s * 0.16) / (x - A + 8)))
+        let w = splitWidth(M)
+        if (w) {
+          for (let side of [-1,1]) {
+            c(x,y,side*w,side*(w+8),'#462132')
+            for (let edge of [0,8]) c(x,y,side*(w+edge-.15),side*(w+edge+.15),'#ffab56')
           }
-        }
-        for (let k of [-4, 0, 4]) {
-          c(x, y, k - 0.05, k + 0.05, '#0f1831')
-          if (x % 9 < 3) {
-            c(x, y, k - 0.07, k + 0.07, '#a8eaff')
+        } else {
+          c(x, y + 0.05, -8, 8, Math.abs(Math.floor(x / 12) % 2) ? (purple ? '#2a2046' : '#1c294a') : purple ? '#33274f' : '#223154')
+          for (let k of [-1, 1]) {
+            c(x, y, k * 6.35, k * 7.65, purple ? '#4d2a74' : '#632343')
+            c(x, y, k * 7.22, k * 8, track === carnival ? '#ff2676' : purple ? '#b04dff' : '#ff253b')
+            c(x, y, k * 7.48, k * 7.69, '#fff5e4')
+            c(x, y, k * 6.62, k * 6.69, '#ff9a87')
+            if (Math.abs(x % 18) < 3) {
+              u(a(x, k * 8), a(x, k * 8, 1.5), '#4fdfff', Math.max(1, (s * 0.16) / (x - A + 8)))
+            }
           }
-        }
-        if (x % 6 < 3) {
-          u(a(x, -7), a(x, 7), '#0c1933', 1.4)
+          for (let k of [-4, 0, 4]) {
+            c(x, y, k - 0.05, k + 0.05, '#0f1831')
+            if (x % 9 < 3) {
+              c(x, y, k - 0.07, k + 0.07, '#a8eaff')
+            }
+          }
+          if (x % 6 < 3) {
+            u(a(x, -7), a(x, 7), '#0c1933', 1.4)
+          }
+          let element = elementAt(M)
+          if (element) {
+            c(x,y,-7.4,7.4,element === 'fire' ? '#aa3311' : element === 'water' ? '#138cac' : '#79c6ea')
+            let h = Math.sin(M*17+performance.now()*.006)
+            u(a(x,-7),a(x+h*2,7),'#ffffff66',1)
+            if (element !== 'ice' && x%30<3)
+              l(element === 'fire' ? '#ff770088' : '#98ffff66',[a(x,-8),a(x,8),a(x,8,3+h),a(x,-8,3-h)])
+          }
         }
         let D = track.pads.find(([k]) => Math.abs(k - M) < 5)
         let L = track.gaps.some(([k]) => k - M < 15 && k > M)
@@ -1501,9 +1734,12 @@ function createSoftwareRenderer(t) {
           h(D)
         }
       }
-      for (let D of track.barriers) {
-        if (x <= D[0] && y > D[0]) {
-          p(D)
+      for (let D of blockers) {
+        if (x <= D.s && y > D.s) {
+          let alpha = e.globalAlpha
+          e.globalAlpha *= D.alpha
+          p([D.s, D.x, D.width, D.height], D.dy)
+          e.globalAlpha = alpha
         }
       }
     }
@@ -1744,17 +1980,18 @@ function createSoftwareRenderer(t) {
       i = t.width = Math.floor(A * x)
       r = t.height = Math.floor(C * x)
     },
-    render(A, C, x, y, M) {
+    render(A, C, x, y, M, time) {
       C.updateMatrixWorld()
       n.multiplyMatrices(C.projectionMatrix, C.matrixWorldInverse)
       s = C.projectionMatrix.elements[5] * r * 0.5
       e.clearRect(0, 0, i, r)
-      if (track === nova) {
+      if (track.frame) {
         sky()
+        if (track === carnival) carnivalBackdrop(y[M].s,time)
       } else {
         T(y[M].s)
       }
-      _(y[M].s)
+      _(y[M].s, y[M].boxes, time)
       let P = x
         .map((D, L) => L)
         .filter(D => y[D] && y[D].s > y[M].s - 4)
@@ -1968,7 +2205,7 @@ function addHull(t, e, n) {
   o.computeVertexNormals()
   return addMesh(t, o, e)
 }
-function buildShip(t, e, n) {
+function buildShip(t, e, n, reflections) {
   let i = new THREE.Group()
   let r = new THREE.Group()
   t.add(i)
@@ -1977,10 +2214,13 @@ function buildShip(t, e, n) {
     new THREE.MeshPhongMaterial({
       color: h,
       specular: 10139386,
-      shininess: p,
+      shininess: reflections ? p*1.7 : p,
+      envMap: reflections || null,
+      combine: THREE.AddOperation,
+      reflectivity: p > 80 ? .76 : .14,
       side: THREE.DoubleSide,
     })
-  let o = s(15199487)
+  let o = s(reflections ? 0xb8c7e4 : 15199487)
   let a = s(SHIP_COLORS[e])
   let l = s(1053479)
   let c = s(1121607, 95)
@@ -2045,7 +2285,18 @@ function buildShip(t, e, n) {
       [0.237, 1.93, flatMaterial(52991)],
       [0.172, 1.99, flatMaterial(15663103)],
     ]) {
-      addMesh(r, new THREE.CylinderGeometry(m, m, 0.145, 16), S, p, 0, v).rotation.x = PI / 2
+      addMesh(r, new THREE.CylinderGeometry(m, m, 0.145, reflections ? 40 : 16), S, p, 0, v).rotation.x = PI / 2
+    }
+    if (reflections) {
+      let band = flatMaterial(0x56ebff)
+      addMesh(r,new THREE.TorusGeometry(.337,.018,6,36),band,p,0,1.85)
+      for (let j=0; j<8; j++) {
+        let angle = j*PI/4
+        let fin = addMesh(r,new THREE.BoxGeometry(.08,.036,.12),u,p+.29*Math.cos(angle),.29*Math.sin(angle),1.925)
+        fin.rotation.z = angle
+      }
+      for (let j=0; j<3; j++)
+        addMesh(r,new THREE.BoxGeometry(.18,.018,.05),l,p,.46-j*.018,1.26+j*.09)
     }
     let _ = addMesh(r, new THREE.BoxGeometry(0.76, 0.057, 0.066), flatMaterial(16738649), p, 0.34, 1.76)
     _.rotation.z = h * 0.09
@@ -2185,6 +2436,25 @@ function novaRoadTexture() {
     t.fillStyle = '#c17bff'
     t.fillRect(50, 0, 7, n)
     t.fillRect(e - 57, 0, 7, n)
+    if (track === carnival) {
+      t.shadowBlur = 12
+      t.shadowColor = '#ffa328'
+      for (let x of [53,e-53]) {
+        t.fillStyle = '#ec1656'
+        t.fillRect(x-34,0,68,n)
+        for (let y=0; y<n; y+=64) {
+          t.fillStyle = y%128 ? '#ffe397' : '#fff5df'
+          t.beginPath()
+          t.moveTo(x,y+4)
+          t.lineTo(x+26,y+32)
+          t.lineTo(x,y+60)
+          t.lineTo(x-26,y+32)
+          t.fill()
+        }
+        t.fillStyle = '#36f4ff'
+        t.fillRect(x<512 ? x+42 : x-47,0,5,n)
+      }
+    }
   })
   made.wrapT = THREE.RepeatWrapping
   made.anisotropy = 8
@@ -2251,6 +2521,50 @@ function tunnelTexture() {
   made.anisotropy = 8
   return made
 }
+function carnivalMarquee(title) {
+  return canvasTexture(1536,256,(ctx,w,h)=>{
+    ctx.fillStyle = '#310b3e'
+    ctx.fillRect(0,0,w,h)
+    for (let [edge,color] of [[4,'#ff236f'],[12,'#ffd974'],[37,'#ff4485'],[44,'#7e204f']]) {
+      ctx.strokeStyle = color
+      ctx.lineWidth = 6
+      ctx.strokeRect(edge,edge,w-edge*2,h-edge*2)
+    }
+    ctx.shadowBlur = 12
+    ctx.shadowColor = '#ff910a'
+    ctx.fillStyle = '#fff5b0'
+    for (let row of [24,h-24]) {
+      for (let x=24; x<w; x+=31) {
+        ctx.beginPath()
+        ctx.arc(x,row,7,0,PI*2)
+        ctx.fill()
+      }
+    }
+    for (let x of [24,w-24]) {
+      for (let y=58; y<h-30; y+=35) {
+        ctx.beginPath()
+        ctx.arc(x,y,7,0,PI*2)
+        ctx.fill()
+      }
+    }
+    ctx.textAlign = 'center'
+    ctx.font = 'italic 900 146px sans-serif'
+    ctx.shadowBlur = 0
+    ctx.fillStyle = '#d32b68'
+    ctx.fillText(title,w/2,189,1190)
+    ctx.fillStyle = '#fff8cd'
+    ctx.fillText(title,w/2,179,1190)
+    for (let x of [119,w-119]) {
+      ctx.beginPath()
+      for (let i=0; i<10; i++) {
+        let angle=i*PI/5, radius=i%2 ? 25 : 62
+        ctx.lineTo(x+Math.sin(angle)*radius,h/2-Math.cos(angle)*radius)
+      }
+      ctx.fillStyle = '#ffbc33'
+      ctx.fill()
+    }
+  })
+}
 function buildArch(k, M) {
   let P = new THREE.Group()
   let D = flatMaterial(1514548)
@@ -2267,11 +2581,15 @@ function buildArch(k, M) {
   }
   addMesh(P, new THREE.BoxGeometry(10.5, 1.4, 1.65), D, 0, 9.38)
   addMesh(P, new THREE.BoxGeometry(10.4, 0.18, 0.1), L, 0, 8.81, 0.85)
+  if (track === carnival) {
+    addMesh(P, new THREE.PlaneGeometry(16.2,2.7), flatMaterial(0xffffff,{map:carnivalMarquee(k)}),0,10,1)
+    return P
+  }
   let F = canvasTexture(768, 90, V => {
     V.font = 'italic 900 73px sans-serif'
     V.fillStyle = 'white'
     V.textAlign = 'center'
-    V.fillText(k, 384, 70)
+    V.fillText(k, 384, 70, 744)
   })
   addMesh(
     P,
@@ -2364,23 +2682,7 @@ function buildOrbitalScene() {
   for (let [y, M] of orbital.pads) {
     addRoad(e, y - 5, y + 5, M, 4.8, 0.045, u)
   }
-  for (let [y, M, P, D] of orbital.barriers) {
-    S(y, M, D / 2, P, D, 2.8, 5509153)
-    for (let L = 0; L < Math.round(P / 3); L++) {
-      addMesh(
-        e,
-        new THREE.PlaneGeometry(P / Math.round(P / 3), D),
-        f,
-        trackX(y) + M - P / 2 + (P / Math.round(P / 3)) * (L + 0.5),
-        trackY(y) + D / 2,
-        -y + 1.46,
-      )
-    }
-    S(y, M, D, P + 0.1, 0.13, 3, 16732209)
-    for (let L of [-1, 1]) {
-      addGlow(e, trackX(y) + M + (L * P) / 2, trackY(y) + D, -y + 1.5, 5, 3, 16722437)
-    }
-  }
+  let blockers = orbital.barriers.map(box => makeBlocker(e, box, f))
   for (let y of [...orbital.checkpoints.slice(1), ...orbital.arches]) {
     let k = y === 3200 ? 'FINISH' : y === 62 ? 'ORBITAL DRIFT' : orbital.checkpoints.includes(y) ? 'CHECKPOINT' : 'ION RUSH'
     let P = buildArch(k, y === 3200 ? 16759345 : 3136767)
@@ -2431,7 +2733,7 @@ function buildOrbitalScene() {
       })
     })
   }
-  return { scene: e, batches: h }
+  return { scene: e, batches: h, blockers, road:c }
 }
 
 // ---------- Nova Spiral scenery ----------
@@ -2488,7 +2790,10 @@ function buildNovaSky(renderer) {
   }
   let quiet = { depthTest: false, depthWrite: false, fog: false }
   // The nebula is painted once onto the inside of a cube, so it costs nothing while racing
-  let cube = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType })
+  let cube = new THREE.WebGLCubeRenderTarget(512, {
+    type: renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    depthBuffer:false,
+  })
   let painting = new THREE.Scene()
   addMesh(
     painting,
@@ -2521,6 +2826,10 @@ function buildNovaSky(renderer) {
           color += vec3(0.75, 0.25, 0.06) * exp(-abs(d.y + (warp - 0.5) * 0.3) * 6.5) * (0.22 + 0.6 * glow * glow);
           color += vec3(1.0, 0.45, 0.14) * pow(glow, 7.0) * 0.55 + vec3(1.0, 0.75, 0.45) * pow(glow, 60.0);
           color *= 0.72 + 0.5 * veil;
+          ${track === glacier ? 'color = color.bgr * vec3(.8,1.4,1.25) + vec3(.02,.08,.16);'
+            : track === cascade ? 'color = color.gbr * vec3(.7,1.45,1.) + vec3(.01,.06,.09);'
+            : track === ember ? 'color *= vec3(1.55,.74,.34);'
+            : track === carnival ? 'color = color.rbg * vec3(.20,.16,.73) + vec3(.004,.002,.034);' : ''}
           gl_FragColor = vec4(color, 1.0);
         }`,
     }),
@@ -2617,9 +2926,359 @@ function buildNovaSky(renderer) {
   rings(1)
   return { sky, background: cube.texture, sun }
 }
+// The road uses metres along the course for V. Upright sheets use normalized height.
+function addElements(scene) {
+  if (!track.zones.length) return
+  let time = scene.userData.time = { value: 0 }
+  function surface(kind, veil = false) {
+    return new THREE.ShaderMaterial({
+      uniforms: { time },
+      defines: { [kind]: 1 },
+      side: THREE.DoubleSide, transparent: veil, depthWrite: !veil,
+      vertexShader: `
+        varying vec2 st;
+        varying float depth;
+        void main(){
+          st=uv;
+          vec4 p=modelViewMatrix*vec4(position,1.);
+          depth=-p.z;
+          gl_Position=projectionMatrix*p;
+        }`,
+      fragmentShader: `
+        varying vec2 st;
+        varying float depth;
+        uniform float time;
+        float hash(vec2 p){
+          vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+          q+=dot(q,q.yzx+33.33);
+          return fract((q.x+q.y)*q.z);
+        }
+        float noise2d(vec2 p){
+          vec2 a=floor(p), f=fract(p);
+          f=f*f*(3.-2.*f);
+          return mix(mix(hash(a),hash(a+vec2(1,0)),f.x),
+                     mix(hash(a+vec2(0,1)),hash(a+1.),f.x),f.y);
+        }
+        float turbulence(vec2 p){
+          return .56*noise2d(p)+.29*noise2d(p*2.13)+.15*noise2d(p*4.31);
+        }
+        void main(){
+          vec2 p=vec2(st.x*16.,st.y);
+          float alpha=1.;
+          vec3 col;
+          #ifdef FLAME
+            vec2 q=vec2(p.x*1.3,st.y*3.-time*4.);
+            q.x+=1.8*st.y*(noise2d(q*.8)-.5);
+            float heat=turbulence(q)*1.45-st.y;
+            col=mix(vec3(1.,.08,.009),vec3(1.,.65,.03),smoothstep(.12,.65,heat));
+            col+=vec3(.24,.36,.65)*smoothstep(.64,1.,heat);
+            alpha=smoothstep(.04,.32,heat)*(1.-smoothstep(.72,1.,st.y))*.83*smoothstep(.2,3.,depth);
+          #elif defined(FALL)
+            vec2 q=vec2(p.x*4.,st.y*6.+time*5.);
+            float spray=turbulence(q)+.24*noise2d(q*vec2(5.,.6));
+            float foam=1.-smoothstep(.02,.22,st.y);
+            col=mix(vec3(.08,.55,.84),vec3(.95,1.,1.),spray+.25*foam);
+            alpha=(.12+.49*smoothstep(.4,.85,spray)+.25*foam)*smoothstep(0.,2.,depth);
+          #elif defined(ICE)
+            // Distance to the nearest cell boundary gives thin, irregular fractures.
+            vec2 q=p*.48+.24*turbulence(p*1.8);
+            vec2 nearest=vec2(10.);
+            for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++){
+              vec2 cell=floor(q)+vec2(i,j);
+              vec2 delta=cell+.15+.7*vec2(hash(cell),hash(cell+7.))-q;
+              float d=dot(delta,delta);
+              nearest=vec2(min(d,nearest.x),min(nearest.y,max(d,nearest.x)));
+            }
+            float crack=1.-smoothstep(0.,.028+fwidth(nearest.x),nearest.y-nearest.x);
+            float frost=turbulence(p*.66);
+            float sheen=pow(max(0.,cos(p.x*.76+depth*.035+frost)),12.);
+            col=mix(vec3(.035,.18,.38),vec3(.49,.87,.98),frost);
+            col+=vec3(.68,.9,1.)*(crack*frost+.29*sheen+.24*noise2d(p*vec2(32.,.5)));
+          #elif defined(STREAM)
+            vec2 q=p*vec2(1.2,2.7)-vec2(0.,time*4.);
+            float ripple=turbulence(q+2.*noise2d(p*.68+time*.6));
+            float crest=smoothstep(.64,.82,ripple+.18*pow(abs(st.x*2.-1.),5.));
+            col=mix(vec3(.01,.19,.34),vec3(.03,.87,.86),ripple);
+            col+=vec3(.85,1.,1.)*(crest+.36*pow(abs(sin(17.*ripple)),16.));
+          #else
+            float heat=turbulence(p*.85+vec2(0.,time*.6));
+            col=mix(vec3(.13,.035,.06),vec3(1.,.21,.01),smoothstep(.35,.78,heat));
+            col+=vec3(1.,.6,.05)*smoothstep(.64,.8,heat);
+          #endif
+          gl_FragColor=sRGBTransferEOTF(vec4(col,alpha*(1.-smoothstep(120.,245.,depth))));
+          #include <colorspace_fragment>
+        }`,
+    })
+  }
+  let materials = {}
+  for (let [a,b,element] of track.zones) {
+    let fire = element === 'fire'
+    let floor = materials[element] ||= surface(fire ? 'COALS' : element === 'ice' ? 'ICE' : 'STREAM')
+    // Leave each void open, including gaps that cross the edge of a surface zone.
+    let from = a
+    for (let [edge, landing] of track.gaps) {
+      if (landing <= a || edge >= b) continue
+      if (from < edge) sweepRoad(scene,from,edge,()=>[[-7.72,.026],[7.72,.026]],floor,1)
+      from = landing
+    }
+    if (from < b) sweepRoad(scene,from,b,()=>[[-7.72,.026],[7.72,.026]],floor,1)
+    if (element === 'ice') continue
+    let kind = fire ? 'FLAME' : 'FALL'
+    let curtain = materials[kind] ||= surface(kind, true)
+    // Stagger the jets in depth so the front flames pass beneath the camera first.
+    for (let s=a+24; s<b-15; s+=fire ? 32 : 125) {
+      if (track.gaps.some(([edge,landing]) => s > edge-38 && s < landing+12)) continue
+      if (!fire && track.tunnels.some(([entry,exit]) => s >= entry-4 && s <= exit+4)) continue
+      let height = fire ? 3.6 : 19
+      let sheet = addMesh(scene,new THREE.PlaneGeometry(16,height),curtain)
+      standOnRoad(sheet,s,0,height/2)
+      if (fire) {
+        for (let side of [-1,1]) {
+          let jet = addMesh(scene,new THREE.PlaneGeometry(5,5.6),curtain)
+          standOnRoad(jet,s+4,side*5.4,2.8)
+          jet.rotateY(side*.65)
+        }
+      }
+      for (let side of [-1,1]) {
+        addGlow(scene,...track.point(s,side*6,.55),8,4,fire ? 0xff5000 : 0xbcffff,.65)
+      }
+      if (!fire) {
+        let pipe = addMesh(scene,new THREE.CylinderGeometry(.7,.7,18,10),flatMaterial(0x23465b))
+        standOnRoad(pipe,s,0,height)
+        pipe.rotateZ(PI/2)
+      }
+    }
+  }
+}
+
+// The fairground uses moving, upright rides even where the road banks or rolls.
+function buildCarnival(scene, block, clear, random) {
+  const pink = 0xff2771, mint = 0x25fff4, honey = 0xffbc28, ivory = 0xfff1b7
+  const colors = [pink, honey, mint, 0x9560ff]
+  const time = scene.userData.time
+  const attractions = []
+  const wheel = new THREE.Group()
+  const rotor = new THREE.Group()
+  wheel.add(rotor)
+  const frame = flatMaterial(0x361853)
+  const gold = flatMaterial(honey)
+  const lit = flatMaterial(ivory)
+  const rim = flatMaterial(pink)
+  const rail = flatMaterial(mint)
+  const box = new THREE.BoxGeometry()
+  function beam(parent, x, y, z, width, height, depth, tilt, finish) {
+    let part = addMesh(parent, box, finish, x, y, z)
+    part.scale.set(width, height, depth)
+    part.rotation.z = tilt
+  }
+  for (let side of [-1,1]) {
+    beam(wheel, side*10,-23,-3,3,53,4,side*.41,frame)
+    beam(wheel, side*10,-23,-.94,.52,53,.15,side*.41,gold)
+  }
+  beam(wheel,0,-47,-2,48,5,14,0,frame)
+  beam(wheel,0,-46,5,49,.65,.5,0,rim)
+  for (let [radius, tube, finish] of [[36,1.3,frame],[36,.57,rim],[32,.35,lit],[22,.34,rail],[10,.55,gold]]) {
+    addMesh(rotor,new THREE.TorusGeometry(radius,tube,6,112),finish,0,0,finish===frame ? 0 : 1.2)
+  }
+  const gondola = new THREE.BoxGeometry(5,3.6,4.2)
+  const cabins = new THREE.InstancedMesh(gondola,flatMaterial(0xffffff),16)
+  const windows = new THREE.InstancedMesh(box,lit,16)
+  wheel.add(cabins,windows)
+  // Bake the spokes and the two rings of bulbs into just two draw calls.
+  const spokes = new THREE.InstancedMesh(box,flatMaterial(0xffffff),48)
+  const bulbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.57,0),lit,160)
+  rotor.add(spokes,bulbs)
+  let part = new THREE.Object3D()
+  for (let i=0; i<16; i++) {
+    let angle = i*PI/8
+    cabins.setColorAt(i,new THREE.Color(colors[i%4]))
+    for (let j=-1; j<=1; j++) {
+      let a = angle + j*PI/16
+      part.position.set(18*Math.cos(a),18*Math.sin(a),0)
+      part.scale.set(36,j ? .26 : .83,.55)
+      part.rotation.z = a + j*.16
+      part.updateMatrix()
+      spokes.setMatrixAt(i*3+j+1,part.matrix)
+      spokes.setColorAt(i*3+j+1,new THREE.Color(j ? 0xb436ac : colors[i%4]))
+    }
+  }
+  for (let i=0; i<160; i++) {
+    let a = i*PI/80
+    bulbs.setMatrixAt(i,new THREE.Matrix4().makeTranslation(36*Math.cos(a),36*Math.sin(a),1.9))
+  }
+  let star = new THREE.Shape()
+  for (let i=0; i<10; i++) {
+    let a = i*PI/5, r = i%2 ? 4.2 : 9
+    star[i ? 'lineTo' : 'moveTo'](r*Math.sin(a),r*Math.cos(a))
+  }
+  addMesh(rotor,new THREE.ShapeGeometry(star),lit,0,0,2)
+  addGlow(rotor,0,0,3,34,34,honey,.82)
+
+  // Striped pavilion, scalloped valance and gold finial on a floating plinth.
+  let tent = new THREE.Group()
+  const stripe = canvasTexture(512,256,ctx => {
+    ctx.fillStyle = '#fff1cd'
+    ctx.fillRect(0,0,512,256)
+    for (let i=0; i<16; i++) {
+      ctx.fillStyle = i%2 ? '#ff2b63' : '#fff1cd'
+      ctx.fillRect(i*32,0,32,256)
+      ctx.fillStyle = '#611369'
+      ctx.beginPath()
+      ctx.arc(i*32,256,12,0,PI*2)
+      ctx.fill()
+    }
+  })
+  const fabric = new THREE.MeshLambertMaterial({ map: stripe })
+  addMesh(tent,new THREE.CylinderGeometry(16,10,5,32),frame,0,-15)
+  addMesh(tent,new THREE.CylinderGeometry(12,14,13,32),fabric,0,-6.5)
+  addMesh(tent,new THREE.ConeGeometry(16,18,32),fabric,0,9)
+  addMesh(tent,new THREE.CylinderGeometry(16,16,1,32),gold,0,.1)
+  addMesh(tent,new THREE.CylinderGeometry(.2,.2,6),lit,0,20)
+  addMesh(tent,new THREE.SphereGeometry(1,12,8),gold,0,23)
+  let pennant = new THREE.Shape()
+  pennant.moveTo(0,0)
+  pennant.lineTo(7,1.8)
+  pennant.lineTo(0,3.6)
+  addMesh(tent,new THREE.ShapeGeometry(pennant),flatMaterial(pink,{side:THREE.DoubleSide}),0,19)
+
+  function place(template, s, side, offset, height, size) {
+    let f = track.frame(s)
+    let yaw = Math.atan2(-f[9],-f[11])
+    let center = new THREE.Vector3(f[0]+side*offset*Math.cos(yaw), f[1]+height, f[2]-side*offset*Math.sin(yaw))
+    if (!clear(center.x,center.y,center.z,(template===wheel ? 48 : 19)*size+19)) return
+    let group = template.clone()
+    group.position.copy(center)
+    group.rotation.y = yaw - side*.32
+    group.scale.setScalar(size)
+    scene.add(group)
+    attractions.push({ group, wheel: template===wheel, side })
+  }
+  // Pairs on the start and finish straights, with single wheels marking the rides.
+  for (let side of [-1,1]) {
+    place(wheel,side<0 ? 124 : 205,side,73,15,1.04)
+    place(wheel,track.length-56,side,73,11,1)
+  }
+  for (let [i,s] of [...track.rides.keys(),...track.forks.map(([a])=>a+150)].entries()) {
+    place(wheel,s+104,i%2 ? -1 : 1,84,19,1.12)
+  }
+  for (let s=36; s<track.length; s+=76) {
+    if (track.loops.some(([a,b])=>s>a && s<b)) continue
+    for (let side of [-1,1]) place(tent,s+side*14,side,38+random()*30,-7-random()*19,.68+random()*.57)
+  }
+
+  // Strings of lights and triangular bunting. Keep the air above launch ramps open.
+  const flags = new THREE.BufferGeometry()
+  let points = [], tints = []
+  const gates = [...track.arches,...track.checkpoints]
+  for (let s=8; s<track.length; s+=48) {
+    if (gates.some(gate=>Math.abs(gate-s)<29)) continue
+    if ([...track.tunnels,...track.twists,...track.loops,...track.forks,...track.gaps].some(([a,b])=>s>a-30 && s<b+20)) continue
+    if (track.ramps.some(r=>s>r.start-25 && s<r.end+245)) continue
+    for (let side of [-1,1]) {
+      block(s,side*9.6,5.5,.22,13,.22,honey)
+      block(s,side*9.6,12,.66,.66,.66,ivory)
+    }
+    const height = x => 9+x*x*.03
+    for (let i=0; i<24; i++) {
+      let x = (i-12)*.8
+      block(s,x,height(x),.26,.26,.26,i%2 ? ivory : honey)
+      let color = new THREE.Color(colors[i%4])
+      points.push(...track.point(s,x,height(x)),...track.point(s,x+.8,height(x+.8)),
+        ...track.point(s,x+.4,height(x+.4)-1.17))
+      for (let k=0;k<3;k++) tints.push(color.r,color.g,color.b)
+    }
+  }
+  flags.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
+  flags.setAttribute('color',new THREE.Float32BufferAttribute(tints,3))
+  addMesh(scene,flags,flatMaterial(0xffffff,{vertexColors:true,side:THREE.DoubleSide}))
+  for (let s=0; s<track.length; s+=3) {
+    if (track.gaps.some(([a,b])=>s>=a && s<=b)) continue
+    for (let side of [-1,1]) block(s,side*(7.97+splitWidth(s)),.4,.29,.25,.55,s%9 ? ivory : pink)
+  }
+
+  // Independent bursts in world space. Every spark follows a curved path, with
+  // successively older samples forming a short tail behind the bright head.
+  let centers = [], velocities = [], hues = [], clocks = []
+  for (let s=72; s<track.length+200; s+=119) {
+    let f = track.frame(s)
+    let side = random()<.5 ? 1 : -1
+    let center = [f[0]+f[3]*side*52,f[1]+56+random()*46,f[2]+f[5]*side*52]
+    let phase = random()*3.2
+    let color = new THREE.Color(colors[Math.floor(random()*4)])
+    for (let j=0; j<78; j++) {
+      let a=j*2.4, y=j/39-1, radius=Math.sqrt(1-y*y), speed=19+random()*12
+      for (let k=0; k<6; k++) {
+        centers.push(...center)
+        velocities.push(radius*Math.cos(a)*speed,y*speed,radius*Math.sin(a)*speed)
+        hues.push(color.r,color.g,color.b)
+        clocks.push(phase,k)
+      }
+    }
+  }
+  let stars = new THREE.BufferGeometry()
+  for (let [name,data,size] of [['position',centers,3],['velocity',velocities,3],['tint',hues,3],['clock',clocks,2]])
+    stars.setAttribute(name,new THREE.Float32BufferAttribute(data,size))
+  let sparks = new THREE.Points(stars,new THREE.ShaderMaterial({
+    uniforms: { time, pixels: {value:1} },
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    vertexShader:`
+      uniform float time, pixels;
+      attribute vec3 velocity, tint;
+      attribute vec2 clock;
+      varying vec4 light;
+      void main() {
+        float t=mod(time+clock.x,3.2)-clock.y*.038;
+        vec4 origin=modelViewMatrix*vec4(position,1.);
+        if(t<0. || t>2.25 || origin.z > -32. || origin.z < -430.) {
+          gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; return;
+        }
+        vec3 p=position+velocity*(1.-exp(-t*1.55))*.96;
+        p.y-=6.*t*t;
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*eye;
+        gl_PointSize=clamp(pixels*1.1/-eye.z,1.5,13.);
+        light=vec4(tint+vec3(.65*exp(-clock.y)),(1.-clock.y*.16)*(1.-smoothstep(.8,2.25,t)));
+      }`,
+    fragmentShader:`
+      varying vec4 light;
+      void main() {
+        gl_FragColor=vec4(light.rgb,light.a*(1.-smoothstep(.05,.5,length(gl_PointCoord-.5))));
+        #include <colorspace_fragment>
+      }`,
+  }))
+  scene.add(sparks)
+
+  let dummy = new THREE.Object3D()
+  return (camera,pixels) => {
+    sparks.material.uniforms.pixels.value = pixels
+    for (let ride of attractions) {
+      let {group,side} = ride
+      group.visible = group.position.distanceToSquared(camera.position) < 420**2
+      if (!ride.wheel || !group.visible) continue
+      let angle = side*time.value*.23
+      group.children[0].rotation.z = angle
+      // The hanging cabins stay level as their supports rotate.
+      for (let mesh of group.children) {
+        if (!mesh.isInstancedMesh) continue
+        for (let j=0;j<16;j++) {
+          let a = j*PI/8+angle
+          let window = mesh.geometry === box
+          dummy.position.set(36*Math.cos(a),36*Math.sin(a)-1.5+(window ? .7 : 0),window ? 4.89 : 2.75)
+          if (window) dummy.scale.set(4.1,1.3,.1)
+          else dummy.scale.setScalar(1)
+          dummy.updateMatrix()
+          mesh.setMatrixAt(j,dummy.matrix)
+        }
+        mesh.instanceMatrix.needsUpdate = true
+      }
+    }
+  }
+}
+
 function buildNovaScene(renderer) {
   let scene = new THREE.Scene()
-  scene.fog = new THREE.FogExp2(0x7a3555, 0.0046)
+  addElements(scene)
+  scene.fog = new THREE.FogExp2(track === glacier ? 0x87bddd : track === cascade ? 0x287686 : track === carnival ? 0x2c0b4c : 0x7a3555, track === carnival ? 0.0034 : 0.0046)
   scene.add(new THREE.HemisphereLight(0xffe6d8, 0x7a5a9c, 2))
   let sunlight = new THREE.DirectionalLight(0xffd9a8, 2.4)
   scene.add(sunlight)
@@ -2649,7 +3308,7 @@ function buildNovaScene(renderer) {
   let both = { side: THREE.DoubleSide }
   let deck = flatMaterial(16777215, { map: deckTexture(), ...both })
   let shell = flatMaterial(16777215, { map: tunnelTexture(), ...both })
-  let violet = flatMaterial(0xb45cff, both)
+  let violet = flatMaterial(track.accent || 0xb45cff, both)
   let pale = flatMaterial(0xf3dcff, both)
   let amber = flatMaterial(0xffa52e, both)
   let dark = flatMaterial(0x1b1030, both)
@@ -2687,8 +3346,16 @@ function buildNovaScene(renderer) {
     [8.4, -0.15],
     [8, -0.05],
   ]
+  for (let [a,b] of track.forks) {
+    for (let side of [-1,1]) {
+      let lane = (s,x,h) => [side*splitWidth(s)+x,h]
+      sweepRoad(scene,a,b,s => [lane(s,side*4-4,0),lane(s,side*4+4,0)],road)
+      sweepRoad(scene,a,b,s => [[0,0],[0,-1],[8,-1],[8,0]].map(([x,y])=>lane(s,x*side,y)),deck)
+      for (let edge of [0,8]) sweepRoad(scene,a,b,s => [edge-.14,edge+.14].map(x=>lane(s,x*side,.08)),pale)
+    }
+  }
   let from = -45
-  for (let [edge, next] of [...track.gaps, [track.length + 130, 0]]) {
+  for (let [edge, next] of [...[...track.gaps,...track.forks].sort((a,b)=>a[0]-b[0]), [track.length + 130, 0]]) {
     sweepRoad(
       scene,
       from,
@@ -2729,6 +3396,7 @@ function buildNovaScene(renderer) {
         pale,
       )
     }
+    if (track.forks.some(([a])=>a===edge)) { from = next; continue }
     if (next) {
       // Both sides of a gap
       for (let side of [-1, 1]) {
@@ -2745,8 +3413,8 @@ function buildNovaScene(renderer) {
       continue
     }
     for (let side of [-1, 1]) {
-      block(s, side * 8.5, 0.5, 0.34, 1.6, 0.7, 0x2a1840)
-      block(s, side * 8.5, 1.32, 0.38, 0.3, 0.76, 0xffc46b)
+      block(s, side * (8.5+splitWidth(s)), 0.5, 0.34, 1.6, 0.7, 0x2a1840)
+      block(s, side * (8.5+splitWidth(s)), 1.32, 0.38, 0.3, 0.76, 0xffc46b)
     }
   }
   for (let [s, lane] of track.pads) {
@@ -2779,7 +3447,16 @@ function buildNovaScene(renderer) {
   }
 
   // Ramps, each with a ring to fly through
-  for (let { start, end, height, kick } of track.ramps) {
+  for (let { start, end, height, kick, spring } of track.ramps) {
+    if (spring) {
+      for (let side of [-1,1]) {
+        let coil = Array.from({length:121},(_,i)=>{
+          let angle = i*PI/10
+          return new THREE.Vector3(...track.point(end-1.6+Math.cos(angle),side*6+Math.sin(angle),i/60))
+        })
+        addMesh(scene,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coil),120,.12,6),pale)
+      }
+    }
     let rise = s => height * ((s - start) / (end - start)) ** 2
     sweepRoad(
       scene,
@@ -2827,9 +3504,9 @@ function buildNovaScene(renderer) {
     let back = standOnRoad(new THREE.Object3D(), end, 0, height / 2)
     back.scale.set(15.4, height, 0.1)
     put(end, 0, back, 0x1b1030)
-    let lift = kick * 1.1
+    let lift = spring ? kick : kick * 1.1
     let ring = addMesh(scene, new THREE.TorusGeometry(8.5, 0.32, 10, 56), amber)
-    let top = end + (lift / 32) * 58
+    let top = end + (lift / 32) * (spring ? 65 : 58)
     standOnRoad(ring, top, 0, height + (lift * lift) / 64 + 0.8)
     let halo = addMesh(
       scene,
@@ -2914,26 +3591,11 @@ function buildNovaScene(renderer) {
     }
   }
 
-  for (let [s, lane, wide, high] of track.barriers) {
-    block(s, lane, high / 2, wide, high, 2.8, 0x540f21)
-    block(s, lane, high, wide + 0.1, 0.13, 3, 0xff4d31)
-    // Mounted on the face of the box itself. Measured along a bending road, they could sink into it.
-    let box = standOnRoad(new THREE.Object3D(), s, lane, high / 2)
-    box.updateMatrixWorld()
-    let count = Math.round(wide / 3)
-    for (let i = 0; i < count; i++) {
-      let panel = addMesh(scene, new THREE.PlaneGeometry(wide / count, high), hazard)
-      panel.position.copy(box.localToWorld(new THREE.Vector3(-wide / 2 + (wide / count) * (i + 0.5), 0, 1.46)))
-      panel.quaternion.copy(box.quaternion)
-    }
-    for (let side of [-1, 1]) {
-      glowAt(s - 1.5, lane + (side * wide) / 2, high, 4, 0xff2b05)
-    }
-  }
+  let blockers = track.barriers.map(box => makeBlocker(scene, box, hazard))
   for (let s of [...track.checkpoints.slice(1), ...track.arches]) {
     let finish = s === track.length
-    let name = finish ? 'FINISH' : track.arches.includes(s) ? track.name.toUpperCase() : 'CHECKPOINT'
-    let gate = buildArch(name, finish ? 0xffba31 : 0xc77bff)
+    let name = track.rides.get(s)?.toUpperCase() || (finish ? 'FINISH' : track.arches.includes(s) ? track.name.toUpperCase() : 'CHECKPOINT')
+    let gate = buildArch(name, finish ? 0xffba31 : track === carnival ? 0xff408a : 0xc77bff)
     standOnRoad(gate, s)
     scene.add(gate)
   }
@@ -2954,7 +3616,11 @@ function buildNovaScene(renderer) {
     o.rotation.y = turn
     return o
   }
-  for (let i = 0; i < 1500; i++) {
+  let stone = track === glacier ? [0x88ccff,0xc6f2ff,0x4371aa] :
+    track === cascade ? [0x216877,0x2b9999,0x254159] :
+    track === ember ? [0x6a2917,0x421825,0xac4527] : [0x6a4058,0x53375f,0x7d4a4c]
+  let show = track === carnival ? buildCarnival(scene, block, clear, random) : null
+  for (let i = 0; i < (show ? 0 : 1500); i++) {
     let s = random() * (track.length + 100)
     let f = track.frame(s)
     let size = Math.hypot(f[3], f[5]) || 1
@@ -2964,10 +3630,10 @@ function buildNovaScene(renderer) {
     if (i % 5) {
       let y = f[1] + random() * 150 - 85
       let r = 0.7 + random() ** 4 * 13
-      if (clear(x, y, z, r + 19)) {
+      if (clear(x, y, z, r + (track === ember ? 27 : 19))) {
         let rock = upright(x, y, z, r, r * 0.74, r * 0.86)
         rock.rotation.set(random() * 6, random() * 6, random() * 6)
-        put(s, 1, rock, [0x6a4058, 0x53375f, 0x7d4a4c][i % 3])
+        put(s, 1, rock, stone[i % 3])
       }
     } else {
       let top = f[1] + random() * 70 - 45
@@ -3006,7 +3672,7 @@ function buildNovaScene(renderer) {
   // Legs under the road
   for (let s = 20; s < track.length; s += 60) {
     let f = track.frame(s)
-    let inside = [...track.loops, ...track.twists, ...track.gaps].some(([a, b]) => s > a - 12 && s < b + 12)
+    let inside = [...track.loops, ...track.twists, ...track.gaps, ...track.forks].some(([a, b]) => s > a - 12 && s < b + 12)
     if (!inside && spots.every(p => Math.abs(p[0] - s) < 60 || p[2] > f[1] || Math.hypot(p[1] - f[0], p[3] - f[2]) > 22)) {
       let turn = Math.atan2(-f[9], -f[11])
       put(s, 0, upright(f[0], f[1] - 72, f[2], 3.4, 140, 2, turn), 0x21122e)
@@ -3036,7 +3702,237 @@ function buildNovaScene(renderer) {
       batches.push({ middle: new THREE.Vector3(...track.point(key * 120 + 60)), batch })
     })
   }
-  return { scene, batches, sky, lamp }
+  return { scene, batches, sky, lamp, blockers, show, road }
+}
+
+function makeBlocker(scene, spec, hazard) {
+  let [, , width, height] = spec
+  let base = new THREE.Group()
+  let body = new THREE.Group()
+  scene.add(base)
+  base.add(body)
+  addMesh(body, new THREE.BoxGeometry(width, height, 2.8), flatMaterial(0x540f21))
+  addMesh(body, new THREE.BoxGeometry(width + 0.1, 0.13, 3), flatMaterial(0xff4d31), 0, height / 2)
+  let count = Math.max(1, Math.round(width / 3))
+  for (let panel = 0; panel < count; panel++) {
+    addMesh(body, new THREE.PlaneGeometry(width / count, height), hazard,
+      -width / 2 + width / count * (panel + 0.5), 0, 1.46)
+  }
+  for (let side of [-1, 1]) addGlow(body, side * width / 2, height / 2, 1.5, 4, 3, 0xff2b05)
+  return { spec, base, body }
+}
+// Extreme renders the complete scene in linear light. The four smaller targets
+// spread just the bright parts of the picture, leaving the HUD and text sharp.
+function extremePass(renderer) {
+  const type = renderer.extensions.has('EXT_color_buffer_float') ? THREE.HalfFloatType : THREE.UnsignedByteType
+  const frame = new THREE.WebGLRenderTarget(1,1,{type})
+  const levels = Array.from({length:4},()=>new THREE.WebGLRenderTarget(1,1,{type,depthBuffer:false}))
+  const camera = new THREE.OrthographicCamera(-1,1,1,-1,0,1)
+  const screen = new THREE.Scene()
+  const vertexShader = `
+    varying vec2 st;
+    void main() {
+      st=uv;
+      gl_Position=vec4(position.xy,0.,1.);
+    }`
+  const filter = new THREE.ShaderMaterial({
+    vertexShader, depthTest:false, depthWrite:false,
+    uniforms:{ source:{value:null}, stepUV:{value:new THREE.Vector2()}, extract:{value:false} },
+    fragmentShader:`
+      uniform sampler2D source;
+      uniform vec2 stepUV;
+      uniform bool extract;
+      varying vec2 st;
+      vec3 tap(vec2 offset) {
+        vec3 c = texture2D(source,st+offset*stepUV).rgb;
+        if(!extract) return c;
+        float peak = max(c.r,max(c.g,c.b));
+        return min(c,vec3(3.))*smoothstep(.48,1.1,peak);
+      }
+      void main() {
+        vec3 result=tap(vec2(0.))*4.;
+        result+=tap(vec2(1.,1.))+tap(vec2(-1.,1.))+tap(vec2(1.,-1.))+tap(vec2(-1.,-1.));
+        result+=tap(vec2(1.5,0.))+tap(vec2(-1.5,0.))+tap(vec2(0.,1.5))+tap(vec2(0.,-1.5));
+        gl_FragColor=vec4(result/12.,1.);
+      }`,
+  })
+  const compose = new THREE.ShaderMaterial({
+    vertexShader, depthTest:false, depthWrite:false,
+    uniforms:{
+      picture:{value:frame.texture}, pixel:{value:new THREE.Vector2()},
+      nearGlow:{value:levels[0].texture}, midGlow:{value:levels[1].texture},
+      wideGlow:{value:levels[2].texture}, haze:{value:levels[3].texture},
+    },
+    fragmentShader:`
+      varying vec2 st;
+      uniform sampler2D picture, nearGlow, midGlow, wideGlow, haze;
+      uniform vec2 pixel;
+      float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}
+      void main() {
+        vec3 c=texture2D(picture,st).rgb;
+        // Filter along high-contrast edges without blurring road markings.
+        vec2 dx=vec2(pixel.x,0.), dy=vec2(0.,pixel.y);
+        float h=luma(texture2D(picture,st+dx).rgb)-luma(texture2D(picture,st-dx).rgb);
+        float v=luma(texture2D(picture,st+dy).rgb)-luma(texture2D(picture,st-dy).rgb);
+        float contrast=length(vec2(h,v));
+        vec2 along=vec2(-v,h)*pixel*.72/max(.0001,contrast);
+        vec3 pair=texture2D(picture,st+along).rgb+texture2D(picture,st-along).rgb;
+        c=mix(c,pair*.5,.48*smoothstep(.08,.45,contrast));
+        c+=.16*texture2D(nearGlow,st).rgb+.22*texture2D(midGlow,st).rgb
+          +.23*texture2D(wideGlow,st).rgb+.16*texture2D(haze,st).rgb;
+        vec2 p=st*2.-1.;
+        c*=1.05-.12*dot(p,p);
+        c=min(c,vec3(.74))+.26*(1.-exp(-max(c-.74,vec3(0.))/.26));
+        gl_FragColor=vec4(c,1.);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const quad = addMesh(screen,new THREE.PlaneGeometry(2,2),filter)
+  quad.frustumCulled = false
+  return {
+    frame,
+    resize(w,h) {
+      frame.setSize(w,h)
+      compose.uniforms.pixel.value.set(1/w,1/h)
+      for (let target of levels) {
+        w = Math.max(1,w>>1)
+        h = Math.max(1,h>>1)
+        target.setSize(w,h)
+      }
+    },
+    finish() {
+      renderer.autoClear = true
+      quad.material = filter
+      let input = frame
+      for (let target of levels) {
+        filter.uniforms.source.value = input.texture
+        filter.uniforms.extract.value = input === frame
+        filter.uniforms.stepUV.value.set(1/input.width,1/input.height)
+        renderer.setRenderTarget(target)
+        renderer.render(screen,camera)
+        input = target
+      }
+      renderer.setRenderTarget(null)
+      quad.material = compose
+      renderer.render(screen,camera)
+    },
+    dispose() {
+      for (let resource of [frame,...levels,filter,compose,quad.geometry]) resource.dispose()
+    },
+  }
+}
+
+// Use the actual sky cubemap and the local road normal, including on banked
+// spirals. The two exhaust reflections follow the ship in world coordinates.
+function polishedRoad(base, sky) {
+  let finish = base.clone()
+  const light = { value:new THREE.Vector3() }
+  const right = { value:new THREE.Vector3() }
+  const strength = { value:0 }
+  finish.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms,{skyMap:{value:sky}, exhaust:light, across:right, power:strength})
+    shader.vertexShader = 'varying vec3 roadPoint;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nroadPoint=(modelMatrix*vec4(position,1.)).xyz;')
+    shader.fragmentShader = `
+      varying vec3 roadPoint;
+      uniform vec3 exhaust, across;
+      uniform float power;
+      uniform samplerCube skyMap;
+    `+shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec3 eye=normalize(cameraPosition-roadPoint);
+      vec3 n=normalize(cross(dFdx(roadPoint),dFdy(roadPoint)));
+      vec3 reflection=textureCube(skyMap,reflect(-eye,n)).rgb;
+      float fresnel=pow(1.-clamp(abs(dot(eye,n)),0.,1.),3.);
+      vec2 tile=fract(vMapUv*4.)-.5;
+      vec2 stud=(abs(tile)-.43)*vec2(1.,1.25);
+      float bolt=1.-smoothstep(.009,.02+fwidth(stud.x),length(stud));
+      vec3 rel=roadPoint-exhaust;
+      float x=dot(rel,across);
+      float dist=dot(rel,rel)-x*x;
+      float streak=exp(-3.6*pow(abs(abs(x)-1.),2.)-.23*max(dist,0.));
+      float range=1.-smoothstep(18.,42.,distance(cameraPosition,roadPoint));
+      diffuseColor.rgb+=reflection*(.075+.44*fresnel)+.24*bolt*range;
+      diffuseColor.rgb+=vec3(.02,.55,1.)*power*(streak+.34*exp(-.21*dot(rel,rel)));
+    `)
+  }
+  return {
+    finish,
+    update(model, ship) {
+      model.updateWorldMatrix(true,false)
+      light.value.set(0,0,2.9).applyMatrix4(model.matrixWorld)
+      right.value.setFromMatrixColumn(model.matrixWorld,0).normalize()
+      strength.value = ship.crash ? 0 : ship.boost ? 1.6 : .3+ship.v*.006
+    },
+  }
+}
+
+// Twin hot cores surrounded by tapered, translucent plasma. Save actual engine
+// positions so the streaks bend round turns and lift off the road on jumps.
+function engineTrails(scene, engines) {
+  let material = new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending,
+    uniforms:{boost:{value:0}},
+    vertexShader:`
+      varying vec2 st;
+      void main(){st=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}
+    `,
+    fragmentShader:`
+      varying vec2 st;
+      uniform float boost;
+      void main(){
+        float core=pow(1.-abs(st.x*2.-1.),3.);
+        float fade=pow(1.-st.y,1.6);
+        vec3 col=mix(vec3(.02,.28,1.),vec3(.05,.82,1.),boost);
+        gl_FragColor=vec4(col+core*vec3(.75,1.,1.2),fade*(.19+core)*(.65+.55*boost));
+        #include <colorspace_fragment>
+      }`,
+  })
+  const count = 14
+  const ribbons = engines.map(engine=>{
+    let geometry = new THREE.PlaneGeometry(1,1,1,count-1)
+    for (let j=0;j<count;j++) {
+      geometry.attributes.uv.setY(2*j,j/(count-1))
+      geometry.attributes.uv.setY(2*j+1,j/(count-1))
+    }
+    geometry.attributes.position.setUsage(THREE.DynamicDrawUsage)
+    let mesh = addMesh(scene,geometry,material)
+    mesh.frustumCulled = false
+    return { mesh, engine, path:Array.from({length:count},()=>new THREE.Vector3()) }
+  })
+  let head = new THREE.Vector3(), axis = new THREE.Vector3(), last
+  return {
+    update(ship, dt) {
+      material.uniforms.boost.value = ship.boost ? 1 : 0
+      let reset = last == null || Math.abs(last-ship.s)>12 || ship.crash || dt>.16
+      last = ship.s
+      for (let {engine,path,mesh} of ribbons) {
+        engine.getWorldPosition(head)
+        axis.setFromMatrixColumn(engine.matrixWorld,0).normalize()
+        mesh.visible = !reset && ship.v>22
+        let vertices = mesh.geometry.attributes.position
+        let follow = 1-Math.exp(-dt*(ship.boost ? 105 : 180))
+        for (let j=count-1;j>=0;j--) {
+          if (reset || !j) path[j].copy(head)
+          else path[j].lerp(path[j-1],follow)
+          let width = (1-j/count)*(ship.boost ? .51 : .32)
+          for (let side of [-1,1]) {
+            let p=path[j]
+            vertices.setXYZ(2*j+(side+1)/2,p.x+side*width*axis.x,p.y+side*width*axis.y,p.z+side*width*axis.z)
+          }
+        }
+        vertices.needsUpdate = true
+      }
+    },
+    dispose() {
+      for (let {mesh} of ribbons) {
+        mesh.removeFromParent()
+        mesh.geometry.dispose()
+      }
+      material.dispose()
+    },
+  }
 }
 
 // ---------- Camera and drawing ----------
@@ -3061,17 +3957,31 @@ function createGraphics(t) {
     : createSoftwareRenderer(i)
   t.appendChild(o.domElement)
   let E = []
-  let T
+  let T, post, trails, sky
   function A() {
     T = innerWidth / innerHeight
-    o.setPixelRatio(Math.min(devicePixelRatio, localStorage.ionQuality === 'low' ? 1 : 1.75))
+    let ratio = Math.min(devicePixelRatio,localStorage.ionQuality === 'low' ? 1 : 1.75)
+    if (post) {
+      // Supersample at desktop density, limit render target memory on 4K screens.
+      ratio = Math.min(Math.max(1.4,devicePixelRatio),2.5,Math.sqrt(6000000/(innerWidth*innerHeight)),
+        o.capabilities.maxTextureSize/Math.max(innerWidth,innerHeight))
+    }
+    o.setPixelRatio(ratio)
     o.setSize(innerWidth, innerHeight)
+    post?.resize(i.width,i.height)
     n.aspect = T
     n.updateProjectionMatrix()
   }
   window.addEventListener('resize', A)
   A()
   function C(y, M) {
+    trails?.dispose()
+    trails = null
+    if (s && localStorage.ionQuality === 'extreme') post ||= extremePass(o)
+    else if (post) {
+      post.dispose()
+      post = null
+    }
     A()
     for (let P of E) {
       P.body.removeFromParent()
@@ -3087,38 +3997,59 @@ function createGraphics(t) {
     }
     E.length = 0
     // Each track's world is built the first time it is raced
-    world = scenes[track.id] ||= track === nova ? buildNovaScene(s && o) : buildOrbitalScene()
+    world = scenes[track.id] ||= track.frame ? buildNovaScene(s && o) : buildOrbitalScene()
     e = world.scene
+    sky = world.sky
+    if (post) {
+      if (!sky) {
+        // Orbital normally shows a CSS backdrop, which can't be sampled by the bloom passes.
+        if (!world.extremeSky) {
+          let made = buildNovaSky(o)
+          world.extremeSky = new THREE.Scene()
+          world.extremeSky.background = made.background
+          world.extremeSky.add(made.sky)
+        }
+        sky = world.extremeSky
+      }
+      world.polish ||= polishedRoad(world.road,sky.background)
+    }
+    if (world.polish) {
+      e.traverse(mesh=>{
+        if (mesh.material === world.road || mesh.material === world.polish.finish)
+          mesh.material = post ? world.polish.finish : world.road
+      })
+    }
     for (let [P, D] of y.entries()) {
-      E.push(buildShip(e, P, D.id === M ? '' : D.name))
+      let ship = buildShip(e, P, D.id === M ? '' : D.name, post && sky.background)
+      E.push(ship)
+      if (post && D.id === M) trails = engineTrails(e,ship.engines)
     }
   }
   function x(y, M, P, D) {
     let L = y[M]
     let k = L.s
-    for (let { bucket: O, middle, batch: j } of world.batches) {
-      j.visible = middle ? middle.distanceTo(n.position) < 430 : O * 120 < k + 350 && O * 120 > k - 155
-    }
+    if (world.scene.userData.time) world.scene.userData.time.value = P
     E.forEach(({ g: O, body: j, shadow: ee, engines: te }, be) => {
       let re = y[be]
       j.visible = !!re && Math.abs(re.s - k) < 230
       if (j.visible) {
         let ramp = rampAt(re.s)
-        if (track === nova) {
+        if (track.frame) {
           standOnRoad(j, re.s, re.x)
         } else {
           placeOnTrack(j, re.s, re.x)
         }
         O.position.y = 0.77 + re.y + Math.sin(P * 6) * 0.035
         let lean = re.lean ?? re.vx + re.push
-        O.rotation.z = -lean * 0.024 + (re.crash > 0 ? P * 10 : 0)
+        let tumble = re.crash > 0 ? Math.max(0, FALL_SECONDS - re.crash) : 0
+        O.rotation.z = -lean * 0.024 + tumble * 6.2
         O.rotation.y = -lean * 0.014
-        O.rotation.x = (re.nose ?? re.vy) * 0.015 + (ramp.ramp && re.y < ramp.height + 0.2 ? Math.atan(ramp.slope) : 0)
-        O.visible = (!(re.crash > 0.15) || !(re.crash < 0.7)) && !(re.ghost && Math.floor(P * 9) % 2)
+        O.rotation.x = (re.nose ?? re.vy) * 0.015 - tumble * 2.1 + (ramp.ramp && re.y < ramp.height + 0.2 && !re.crash ? Math.atan(ramp.slope) : 0)
+        O.visible = re.crash > 0 || !(re.ghost && Math.floor(P * 9) % 2)
         ee.visible = re.y < 0.4 && re.y >= 0
-        if (track === nova) {
+        if (track.frame) {
           // High jumps need a shadow on the road below to judge the landing
-          ee.visible = re.y >= 0 && Math.abs(re.x) < 8 && !track.gaps.some(([a, b]) => re.s >= a && re.s < b)
+          ee.visible = re.y >= 0 && Math.abs(re.x) < 8 + splitWidth(re.s) && !track.gaps.some(([a, b]) => re.s >= a && re.s < b)
           ee.position.y = ramp.height + 0.06
           ee.rotation.x = Math.atan(ramp.slope) - PI / 2
           ee.scale.setScalar(1 / (1 + Math.max(0, re.y - ramp.height) * 0.05))
@@ -3130,26 +4061,27 @@ function createGraphics(t) {
     })
     let F = T < 1 ? 12 : 8.3
     let V = T < 1 ? 6.3 : 4.85
-    if (track === nova) {
+    if (track.frame) {
       // The camera keeps the road's own idea of up, so it goes over with the ship in a loop
       let up = track.frame(k + 1)
       let high = Math.max(0, L.y)
       n.up.set(up[6], up[7], up[8])
-      n.position.set(...track.point(k - F, L.x * 0.86, V + Math.min(high, 3) * 0.45 + Math.max(0, high - 3) * 0.9))
+      n.position.set(...track.point(k - F, L.x * 0.86, V + (L.crash ? L.y * 0.92 : Math.min(high, 3) * 0.45 + Math.max(0, high - 3) * 0.9)))
       let aim = new THREE.Vector3(...track.point(k + 14, L.x * 0.63, 1.15 + Math.min(L.y, 3) * 0.23 + Math.max(0, high - 3) * 0.68))
       // Where the road bends up or down sharply, look at the ship more and at the road ahead less
       let behind = track.frame(k - F)
       let ahead = track.frame(k + 14)
       let bend = 1 - (behind[6] * ahead[6] + behind[7] * ahead[7] + behind[8] * ahead[8])
       let ship = new THREE.Vector3(...track.point(k + 2, L.x * 0.75, 2.6 + high * 0.8))
-      n.lookAt(aim.lerp(ship, Math.min(0.62, bend * 2.6)))
-      world.sky?.children[0].position.copy(n.position)
+      if (L.crash) n.lookAt(...track.point(k + 2.5, L.x, L.y + 0.5))
+      else n.lookAt(aim.lerp(ship, Math.min(0.62, bend * 2.6)))
       world.lamp.target.position.set(...track.point(k, L.x, L.y - 2))
       world.lamp.position.copy(n.position)
     } else {
       n.up.set(0, 1, 0)
-      n.position.set(trackX(k - F) + L.x * 0.86, trackY(k - F) + V + Math.max(0, L.y) * 0.45, -k + F)
-      n.lookAt(trackX(k + 14) + L.x * 0.63, trackY(k + 14) + 1.15 + L.y * 0.23, -k - 14)
+      n.position.set(trackX(k - F) + L.x * 0.86, trackY(k - F) + V + (L.crash ? L.y * 0.92 : Math.max(0, L.y) * 0.45), -k + F)
+      if (L.crash) n.lookAt(trackX(k) + L.x, trackY(k) + L.y + 0.5, -k - 2.5)
+      else n.lookAt(trackX(k + 14) + L.x * 0.63, trackY(k + 14) + 1.15 + L.y * 0.23, -k - 14)
     }
     n.rotateZ(-L.vx * 0.0025)
     if (shake > 0.01) {
@@ -3171,14 +4103,34 @@ function createGraphics(t) {
     n.fov += ((T < 1 ? 79 : 65) + L.v * 0.085 + (L.boost > 0 ? 5 : 0) - n.fov) * (1 - Math.exp(-D * 5))
     n.updateProjectionMatrix()
     if (s) {
+      for (let { spec, base, body } of world.blockers) {
+        let pose = blockerPose(spec, L.boxes.get(spec[0]), P)
+        base.visible = !!pose && Math.abs(pose.s - k) < 330
+        if (!base.visible) continue
+        const place = track.frame ? standOnRoad : placeOnTrack
+        place(base, pose.s, pose.x, pose.height / 2 + pose.dy)
+        body.rotation.set(pose.pitch, 0, pose.roll)
+        body.scale.setScalar(0.55 + 0.45 * pose.alpha)
+      }
+      for (let { bucket, middle, batch } of world.batches) {
+        batch.visible = middle ? middle.distanceToSquared(n.position) < 430**2 : bucket*120 < k+350 && bucket*120 > k-155
+      }
+      world.show?.(n, i.height)
+      if (post) {
+        world.polish.update(E[M].g,L)
+        trails?.update(L,D)
+        o.setRenderTarget(post.frame)
+      }
       o.autoClear = true
-      if (world.sky) {
-        o.render(world.sky, n)
+      if (sky) {
+        sky.children[0].position.copy(n.position)
+        o.render(sky, n)
         o.autoClear = false
       }
       o.render(e, n)
+      post?.finish()
     } else {
-      o.render(e, n, E, y, M)
+      o.render(e, n, E, y, M, P)
     }
   }
   // Where two ships touch: a flash and a few sparks
@@ -3340,11 +4292,19 @@ function predictRival(rival, time, dt) {
     ;[x, vx] = steer(x, vx, 0, age - held)
   }
   x += (i.push * (1 - Math.exp(-5 * age))) / 5
-  let target = i.brake ? 16 : i.boost > 0 ? 76 : i.gas ? 58 : 40
-  let gain = i.crash > 0 || i.done ? 0 : clamp(target - i.v, -(i.brake ? 65 : 22) * age, (i.boost > 0 ? 75 : 30) * age)
+  let target = driveTarget(i.brake, i.boost > 0, i.gas)
+  let gain = i.crash > 0 || i.done ? 0 : clamp(target - i.v, -(i.brake ? 65 : 22) * age, (i.boost > 0 ? 75 : DRIVE.accelerate) * age)
   let now = { ...i, x, vx, v: i.v + gain, s: Math.min(track.length, i.s + (i.v + gain / 2) * age) }
   let ground = rampAt(now.s).height
-  if (i.air) {
+  if (i.crash > 0) {
+    let fallAge = Math.min(age, i.crash)
+    now.y = i.y + i.vy * fallAge - 0.5 * FALL_GRAVITY * fallAge * fallAge
+    now.vy = i.vy - FALL_GRAVITY * fallAge
+    now.crash = Math.max(0.001, i.crash - fallAge)
+    now.s = Math.min(track.length - 0.01, i.s + i.v * (1 - Math.exp(-4.5 * fallAge)) / 4.5)
+    now.x = clamp(i.x + i.vx * (1 - Math.exp(-2.5 * fallAge)) / 2.5 + i.push * (1 - Math.exp(-5 * fallAge)) / 5, -19.5, 19.5)
+    now.v = i.v * Math.exp(-4.5 * fallAge)
+  } else if (i.air) {
     now.y = i.y + i.vy * age - 16 * age * age
     now.vy = i.vy - 32 * age
     if (i.y >= -0.1 && now.y < ground && !track.gaps.some(([l, c]) => now.s >= l && now.s < c)) {
@@ -3392,14 +4352,14 @@ function feelHit(ship, kind, side, power) {
     ship.push = clamp(ship.push + side * power, -10, 10)
   } else {
     // 1: hit from behind, 2: ran into the ship ahead
-    ship.v = clamp(ship.v + (kind === 1 ? power * 0.6 : -power), 12, track.maxSpeed - 1)
+    ship.v = clamp(ship.v + (kind === 1 ? power * 0.55 : -power), 0, track.maxSpeed - 1)
   }
 }
 function touchRivals(me, myIndex, ships, players, contacts, time, dt, onbump) {
   for (let { rival, kind, side, power } of multiplayer.hits.splice(0)) {
     let contact = contacts.get(rival)
     if (!me.crash && !me.ghost && !(contact && time - contact.bumped < 0.45)) {
-      contacts.set(rival, { kind: kind ? 1 : 0, side: kind ? 0 : side, seen: time, bumped: time })
+      contacts.set(rival, { kind: kind ? 1 : 0, side: kind === 1 ? 1 : kind === 2 ? -1 : side, seen: time, bumped: time })
       feelHit(me, kind, side, power)
       onbump(
         players.findIndex(p => p.id === rival),
@@ -3429,35 +4389,37 @@ function touchRivals(me, myIndex, ships, players, contacts, time, dt, onbump) {
     if (!contact || time - contact.seen > 0.25) {
       // Nose to tail, or side by side? Whichever overlap is smaller is the one that just began.
       let kind = longGap / SHIP_LONG < sideGap / SHIP_WIDE ? 1 : 0
-      contact = { kind, side: Math.sign(aside) || (me.s > other.s ? 1 : -1), bumped: -9 }
+      contact = { kind, side: (kind ? Math.sign(along) : Math.sign(aside)) || (me.id < rival.id ? -1 : 1), bumped: -9 }
       contacts.set(rival.id, contact)
     }
     contact.seen = time
     // Remembered, so nobody slides through to the other side
-    let side = contact.side || Math.sign(aside) || 1
-    let closing = contact.kind ? (other.v - me.v) * Math.sign(along) : (other.vx + other.push - me.vx - me.push) * side
+    let side = contact.side || Math.sign(contact.kind ? along : aside) || 1
+    let closing = contact.kind ? (other.v - me.v) * side : (other.vx + other.push - me.vx - me.push) * side
     if (time - contact.bumped > 0.45 && closing > (contact.bumped < 0 ? (contact.kind ? 0.5 : -0.5) : 4)) {
       contact.bumped = time
       let power = contact.kind ? clamp(2 + closing * 0.45, 2, 14) : clamp(3 + closing * 0.4, 3, 9)
       // kind as the receiver feels it: 0 from the side, 1 from behind, 2 from the front
-      let mine = contact.kind ? (along > 0 ? 1 : 2) : 0
+      let mine = contact.kind ? (side > 0 ? 1 : 2) : 0
       feelHit(me, mine, side, power)
       multiplayer.tellHit(rival.id, mine ? 3 - mine : 0, -side, power)
       onbump(n, power)
     }
     // Ships never stay inside each other
     if (contact.kind) {
-      if (along < 0) {
-        me.s -= longGap * (1 - Math.exp(-dt * 20))
-        me.v = Math.min(me.v, other.v)
+      let depth = Math.max(0, SHIP_LONG - along * side)
+      // Only the trailing ship yields distance. The leader never gains track progress from contact.
+      if (side < 0) {
+        me.s = Math.max(0, me.s - Math.min(depth, 6) * (1 - Math.exp(-dt * 15)))
+        me.v = Math.max(0, me.v - Math.max(0, me.v - other.v) * (1 - Math.exp(-dt * 8)))
       }
     } else {
       // Each ship gives way by half, so steering into a rival shoves them along
-      let depth = SHIP_WIDE - aside * side
+      let depth = Math.max(0, SHIP_WIDE - aside * side)
       me.x += side * Math.min(depth * 0.5, 0.5) * (1 - Math.exp(-dt * 40))
       let into = (other.vx + other.push - me.vx - me.push) * side
       if (into > 0) {
-        me.vx += side * into * 0.5
+        me.vx += side * into * (1 - Math.exp(-dt * 16))
       }
     }
   })
@@ -3477,6 +4439,7 @@ function runRace(t, e, n) {
   let o = r.findIndex(A => A.id === s)
   r.forEach((A, C) => (A.lane = (C - (r.length - 1) / 2) * 3.5))
   let a = newShip(r[o].lane)
+  a.id = s
   graphics.setup(r, s)
   $('menu').hidden = $('art').hidden = true
   $('race').hidden = false
@@ -3508,7 +4471,7 @@ function runRace(t, e, n) {
     m = A
     v = g + C
   }
-  function b(A) {
+  function b(A, impact) {
     playSound(A)
     if (A === 'boost') {
       S('Boost', 0.88)
@@ -3517,11 +4480,13 @@ function runRace(t, e, n) {
       S('Big air', 0.9)
     }
     if (A === 'gate') {
-      S('Checkpoint', 1)
+      S(track.rides?.get(a.cp) || 'Checkpoint', 1)
     }
-    if (A === 'collision' || A === 'fall') {
-      S(A === 'collision' ? 'Impact · Resetting' : 'Off track · Resetting', 0.88)
+    if (A === 'collision') {
+      S('Blocker hit', 0.7)
+      graphics.sparks(impact.s - 1.4, impact.x, impact.y, clamp(impact.speed * 0.28, 3, 16))
     }
+    if (A === 'fall') S('Falling into space', FALL_SECONDS)
   }
   function E() {
     cancelAnimationFrame(p)
@@ -3582,10 +4547,11 @@ function runRace(t, e, n) {
     let D = clamp((a.s / track.length) * 100, 0, 100)
     $('timer').textContent = formatTime(Math.max(0, x))
     $('km').textContent = String(Math.round(a.v * 3.6)).padStart(3, '0')
-    $('rpm').style.width = Math.min(100, (a.v / 76) * 100) + '%'
+    $('rpm').style.width = Math.min(100, (a.v / DRIVE.boost) * 100) + '%'
     $('percent').textContent = Math.floor(D) + '%'
     $('fill').style.width = D + '%'
-    let gap = track.gaps.find(([k]) => k > a.s)?.[0]
+    let [gap, landing] = track.gaps.find(([k]) => k > a.s) || []
+    let jumpAt = jumpCueDistance(a.v, landing - gap)
     let ramp = track.ramps.find(k => k.end === gap)
     let L = (ramp ? ramp.start : gap) - a.s
     let loop = track.loops?.find(([k]) => k > a.s && k - a.s < 75)
@@ -3597,16 +4563,22 @@ function runRace(t, e, n) {
           : a.crash > 0
             ? m
             : !a.air && ramp && L > 0 && L < 110
-              ? 'Ramp \xA0·\xA0 ' + Math.ceil(L) + ' m'
-              : !a.air && !ramp && L < Math.max(18, a.v * 0.42)
+              ? (ramp.spring ? 'Spring' : 'Ramp') + ' \xA0·\xA0 ' + Math.ceil(L) + ' m'
+              : !a.air && !ramp && L < jumpAt
                 ? 'Jump now'
                 : !a.air && !ramp && L < 82
-                  ? 'Gap \xA0·\xA0 ' + Math.ceil(L) + ' m'
+                  ? !jumpAt ? 'Accelerate for jump' : 'Gap \xA0·\xA0 ' + Math.ceil(L) + ' m'
                   : g < v
                     ? m
                     : loop
                       ? '360° loop'
                       : ''
+    if (x > 0 && !a.crash && !a.done && !(L > 0 && L < (ramp ? 110 : 82))) {
+      if (track.forks?.some(([start]) => start > a.s && start-a.s < 145))
+        $('prompt').textContent = 'Fork ahead · Choose left or right'
+      else if (elementAt(a.s) === 'ice' && g >= v)
+        $('prompt').textContent = 'Ice · Steer early'
+    }
     $('prompt').style.color = L > 0 && L < (ramp ? 110 : 80) && x > 0 ? '#ffd77e' : '#fff'
     $('tips').hidden = x > 7 || x < -3.1
     if (i) {
@@ -3763,7 +4735,7 @@ function trackMap(t) {
   let line = points.map(([x, y]) =>
     [100 + (x - (left + right) / 2) * size, 50 + (y - (top + low) / 2) * size].map(v => v.toFixed(1)).join(' '),
   )
-  let color = t === nova ? '#d08bff' : '#44ecff'
+  let color = t.accent || (t === nova ? '#d08bff' : '#44ecff')
   return `<svg viewBox="0 0 200 100" fill="none" aria-hidden="true"><path d="M${line.join('L')}" stroke="${color}" stroke-opacity=".28" stroke-width="5" stroke-linejoin="round"/><path d="M${line.join('L')}" stroke="${color}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="${line[0].split(' ')[0]}" cy="${line[0].split(' ')[1]}" r="3" fill="#fff"/></svg>`
 }
 function openTracks() {
@@ -3787,12 +4759,21 @@ function openSettings() {
     'Settings',
     `<div class="stack">
  <div class="row">Sound effects <button class="flat" data-act="sound">${icon(muted ? 'mute' : 'sound')}${muted ? 'Off' : 'On'}</button></div>
- <label class="row">Graphics<select id="quality"><option value="high">High</option><option value="low">Performance</option></select></label>
- <p>Performance mode reduces the rendering resolution on high-density screens.</p>
+ <label class="row">Graphics<select id="quality"><option value="extreme">Extreme</option><option value="high">High</option><option value="low">Performance</option></select></label>
+ <p id="qualityInfo" aria-live="polite"></p>
  ${button('close', 'Done', 'primary')}</div>`,
   )
   $('quality').value = localStorage.ionQuality || 'high'
-  $('quality').onchange = t => (localStorage.ionQuality = t.target.value)
+  let notes = {
+    extreme: 'Higher resolution, glowing lights, polished roads and engine trails. Best on a powerful GPU with WebGL 2.',
+    high: 'Full scenery and effects at up to 1.75× resolution.',
+    low: 'Reduces rendering resolution on high-density screens.',
+  }
+  $('qualityInfo').textContent = notes[$('quality').value]
+  $('quality').onchange = t => {
+    localStorage.ionQuality = t.target.value
+    $('qualityInfo').textContent = notes[t.target.value]
+  }
 }
 function openHelp() {
   openModal(
@@ -3811,7 +4792,7 @@ function openHelp() {
  <div class="stack" style="margin-top:18px">
  <p><i class="legend" style="background:#ffae17"></i>Jump at the gold stripes to clear gaps. Gold ramps launch you by themselves: just drive straight up.</p>
  <p><i class="legend" style="background:#00deff"></i>Cross blue chevrons for a speed boost.</p>
- <p><i class="legend" style="background:#ff432b"></i>Steer clear of red barriers. Crashes put you back on the last safe platform.</p>
+ <p><i class="legend" style="background:#ff432b"></i>Red blockers tumble away and slow your ship without a reset. Falling off still returns you to the last safe platform.</p>
  <p>Loops and tunnels hold your ship on the road, even upside down.</p>
  <p>In multiplayer, ships bump into each other. After a crash your ship blinks, and rivals pass through it.</p>
  <p>On touchscreens, use the steering, brake and jump buttons. Acceleration is automatic.</p>

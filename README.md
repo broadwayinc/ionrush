@@ -14,7 +14,7 @@ There is no build step. All of the game's own HTML, CSS and JavaScript is in `in
 
 There are two tracks. Orbital Drift (3.2 km) is a fast road with ten gaps. Nova Spiral (4.4 km) has four launch ramps, two tunnels, three 360° loops, a full spiral drop and a twist that rolls the road over. Solo race asks which one to drive, and in multiplayer the host picks the track when creating the room. Best times are saved per track.
 
-After a solo race a pilot can submit the time to the public ranking. It asks for sign-in or a new account first (a guest session is not enough), then saves one record per pilot in the public table `ranking_orbital` or `ranking_nova`, with the time in seconds as the `time` index. A slower time never replaces a faster one. For visitors to see the ranking without signing in, Require Login must be off in the Skapi project settings. Times come from the player's browser and are not checked by the server.
+After a solo race a pilot can submit the time to the public ranking. It asks for sign-in or a new account first (a guest session is not enough), then saves one record per pilot in the public table `ranking_orbital` or `ranking_nova`, with the time in seconds as the `time` index. A slower time never replaces a faster one. Anyone can see the ranking without signing in. Times come from the player's browser and are not checked by the server.
 
 The ship cruises automatically. Hold W or Up for acceleration, A/D or Left/Right to steer, S or Down to brake, and tap Space to jump. Gold chevrons mark jumps. Gold ramps launch the ship by themselves. Cyan chevrons boost speed. Avoid red barriers. Touch mode uses automatic acceleration with dedicated steering, jump and brake buttons.
 

@@ -225,7 +225,7 @@ dialog.addEventListener('keydown',e=>e.stopPropagation())
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
 })()
 </script>
-<script defer src="https://cdn.jsdelivr.net/npm/skapi-js@2.9.4/dist/skapi.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/skapi-js@2.9.5/dist/skapi.js"></script>
 <script type="module" data-bundle>
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js'
 
@@ -4104,12 +4104,8 @@ async function openBoard(t, note = '') {
     if (hasAccount() && !list.some(r => r.user_id === user.user_id)) {
       mine = await myRecord(t)
     }
-  } catch (e) {
-    // The project's Require Login setting hides public records from visitors who are not signed in
-    failed =
-      e.code === 'REQUIRE_LOGIN'
-        ? `<div class="stack" style="margin-top:14px"><p>Sign in to see the ranking.</p>${button('signin', 'Sign in', 'primary', 'user')}</div>`
-        : '<p style="margin-top:14px">Could not load the ranking. Check your connection and open it again.</p>'
+  } catch {
+    failed = '<p style="margin-top:14px">Could not load the ranking. Check your connection and open it again.</p>'
   }
   // Another track or window may have been opened while this one was loading
   if (screen !== 'board' || boardTrack !== t) {
